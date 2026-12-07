@@ -63,7 +63,7 @@ test('a released pin has no page process until the pointer is on it, and gives i
     await app.evaluate((_e, p) => (globalThis as unknown as { __pins: Pins }).__pins.pollHoverAt(p), far)
     return surface(id)
   }, { timeout: 8000, intervals: [200] }).toEqual({ window: false, shell: true })
-  expect(await pagesOfPins()).toBe(0) // no page behind the resting pin
+  await expect.poll(pagesOfPins).toBe(0) // no page behind the resting pin (it ends a moment after its window, so wait)
 
   // The resting pin is ONE picture with transparent corners (not views made round with a corner radius, which macOS
   // could drop, leaving a solid square). The picture is as large as the shell window.

@@ -55,6 +55,9 @@ test('the Mac and Windows packages have their own checks and releases', () => {
   expect(read('.github/workflows/check-windows.yml')).not.toContain('macos-latest')
   // Apple secrets are read from GitHub secrets, never written in the file.
   expect(mac).toContain('secrets.APPLE_APP_SPECIFIC_PASSWORD')
+  // Without the Google keys at build time, a downloaded app cannot connect to Google Drive.
+  expect(mac).toContain('MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_ID }}')
+  expect(mac).toContain('MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}')
   expect(mac).not.toMatch(/APPLE_APP_SPECIFIC_PASSWORD:\s*['"]?[a-z]{4}-[a-z]{4}-/)
 })
 

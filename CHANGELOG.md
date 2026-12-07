@@ -40,6 +40,11 @@ Its number is never used again.
 - **Settings: nothing hides under the top strip, and the window works when small.** The page scrolls below the drag strip so every button stays clickable, the sidebar is narrower in a small window, and buttons and sidebar items show a focus ring when you use the keyboard.
 - **Agents settings: buttons no longer sit on top of the text.** Each row's buttons stay beside the text when there is room and drop under it when there is not. The Add agent box fits, Enter adds the agent, and Add stays off while the name is empty.
 - **Agent folders from the one-key version are no longer claimed by name.** Any agent could be given that name and take them over. They now go to the agent that still holds the old key, or stay unowned (only you can change them).
+- **Full screen works for videos** (YouTube and other pages). The page fills the screen without the toolbar, and Esc brings the window back.
+- **Released pins show an icon again**: a thin ring with the website's icon, or the pin symbol, instead of a pink dot.
+- **The search bar bubbles come back after a long time.** When macOS ends a bubble's page, it is loaded again.
+- **Sync: a changed setting is no longer put back** by the next computer that syncs.
+- **Sync: a page you removed from the history no longer comes back** at the next sync.
 
 ## [0.3.0] - 2026-11-22
 

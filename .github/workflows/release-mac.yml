@@ -61,7 +61,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Google Drive sync: these are put into the app while it is built (the same two names as in .env.local).
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
         run: |
+          if [ -z "$MAIN_VITE_GOOGLE_CLIENT_ID" ] || [ -z "$MAIN_VITE_GOOGLE_CLIENT_SECRET" ]; then
+            echo "::warning::No Google keys: this build cannot connect to Google Drive."
+          fi
           pnpm build
           if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
             echo "Apple secrets found: signing and notarizing."
