@@ -17,7 +17,7 @@ export interface Settings {
   askDownloadLocation: boolean
   downloadFolder: string | null
   showSuggestions: boolean
-  /** Link router: while Talaria is the default browser, links go to the main browser unless keys are held. */
+  /** Link router: links open in a small window; while Talaria is the default browser, held keys send them to the main browser. */
   linkRouter: boolean
   /** Id of a preset in LINK_KEY_PRESETS. */
   linkRouterKeys: string
@@ -45,8 +45,6 @@ export interface Settings {
   skippedVersions: string[]
   /** Keep a hidden window ready, so the next one opens at once. Uses about 40 MB more memory while ready. */
   warmWindow: boolean
-  /** Links that come from a terminal or a code editor open in a small window, with no keys needed. */
-  terminalLinksSmallWindow: boolean
   /** Size of a collapsed pin (the circle), in points. The same as the Collapse button in the toolbar. */
   pinSize: number
   /** How long the pointer must rest on a pin before it takes clicks, in milliseconds. 0 means at once. */
@@ -137,7 +135,6 @@ export const DEFAULT_SETTINGS: Settings = {
   liveTabsOff: [],
   skippedVersions: [],
   warmWindow: true,
-  terminalLinksSmallWindow: true,
   pinArmMs: 2000,
   pinSize: 28, // the same size as the Collapse button in the toolbar
   maxPins: 12,
@@ -223,7 +220,6 @@ export function mergeSettings(raw: unknown): Settings {
     liveTabsOff: names(r.liveTabsOff),
     skippedVersions: names(r.skippedVersions),
     warmWindow: bool(r.warmWindow, d.warmWindow),
-    terminalLinksSmallWindow: bool(r.terminalLinksSmallWindow, d.terminalLinksSmallWindow),
     pinArmMs: clampNumber(r.pinArmMs, d.pinArmMs, PIN_LIMITS.armMs.min, PIN_LIMITS.armMs.max),
     pinSize: clampNumber(r.pinSize, d.pinSize, PIN_LIMITS.size.min, PIN_LIMITS.size.max),
     maxPins: clampNumber(r.maxPins, d.maxPins, PIN_LIMITS.maxPins.min, PIN_LIMITS.maxPins.max),

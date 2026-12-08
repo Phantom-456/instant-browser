@@ -205,8 +205,18 @@ test.describe('link router (Talaria is the default browser)', () => {
   const miniCount = (a: ElectronApplication) =>
     a.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible() && w.contentView.children.length === 2).length)
 
-  test('no keys held: the link goes to the main browser, no mini window', async () => {
+  test('no keys held: the link opens in a mini window and is not sent', async () => {
     const { routed, logs } = await startWith('0')
+    try {
+      await expect.poll(() => miniCount(routed), { timeout: 10_000 }).toBe(1)
+      expect(logs.join('')).not.toContain('[instant] sent')
+    } finally {
+      await routed.close()
+    }
+  })
+
+  test('Option+Command held: the link goes to the main browser, no mini window', async () => {
+    const { routed, logs } = await startWith(OPTION_COMMAND)
     try {
       await expect.poll(() => logs.join(''), { timeout: 10_000 }).toContain(`[instant] sent`)
       expect(logs.join('')).toContain(`${base}/`)
@@ -216,18 +226,8 @@ test.describe('link router (Talaria is the default browser)', () => {
     }
   })
 
-  test('Option+Command held: the link opens in a mini window and is not sent', async () => {
-    const { routed, logs } = await startWith(OPTION_COMMAND)
-    try {
-      await expect.poll(() => miniCount(routed), { timeout: 10_000 }).toBe(1)
-      expect(logs.join('')).not.toContain('[instant] sent')
-    } finally {
-      await routed.close()
-    }
-  })
-
   test('not the default browser: the link opens in a mini window whatever keys are held', async () => {
-    const { routed, logs } = await startWith('0', { INSTANT_TEST_DEFAULT: '0' })
+    const { routed, logs } = await startWith(OPTION_COMMAND, { INSTANT_TEST_DEFAULT: '0' })
     try {
       await expect.poll(() => miniCount(routed), { timeout: 10_000 }).toBe(1)
       expect(logs.join('')).not.toContain('[instant] sent')
@@ -244,7 +244,7 @@ test.describe('link router (Talaria is the default browser)', () => {
     const logs: string[] = []
     const routed = await electron.launch({
       args: ['.', `--user-data-dir=${userData}`, `${base}/`],
-      env: { ...process.env, INSTANT_TEST: '1', INSTANT_TEST_MASK: '0', INSTANT_TEST_BROWSERS: FIXED_BROWSERS } as Record<string, string>
+      env: { ...process.env, INSTANT_TEST: '1', INSTANT_TEST_MASK: String((1 << 19) | (1 << 20)), INSTANT_TEST_BROWSERS: FIXED_BROWSERS } as Record<string, string>
     })
     routed.process().stdout?.on('data', (d) => logs.push(String(d)))
     try {
@@ -582,7 +582,7 @@ test('quitting while the history is being read gives no error', async () => {
   expect(messages.join('')).not.toMatch(/Uncaught Exception|Object has been destroyed/)
 })
 
-test.describe('links from terminals, and the default browser note', () => {
+test.describe('the default browser note and the link keys in Settings', () => {
   const FIXED = JSON.stringify([{ id: 'company.thebrowser.dia', name: 'Dia' }, { id: 'com.google.Chrome', name: 'Google Chrome' }])
 
   async function start(env: Record<string, string>, settings: object = {}) {
@@ -597,39 +597,6 @@ test.describe('links from terminals, and the default browser note', () => {
     await launched.firstWindow()
     return { launched, logs }
   }
-  const minis = (a: ElectronApplication) =>
-    a.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible() && w.contentView.children.length === 2).length)
-
-  test('a link from Terminal opens in a small window, with no keys held', async () => {
-    const { launched, logs } = await start({ INSTANT_TEST_FRONT_APP: 'com.apple.Terminal' })
-    try {
-      await expect.poll(() => minis(launched), { timeout: 10_000 }).toBe(1)
-      expect(logs.join('')).not.toContain('[instant] sent')
-    } finally {
-      await launched.close()
-    }
-  })
-
-  test('a link from another app, with no keys held, still goes to the main browser', async () => {
-    const { launched, logs } = await start({ INSTANT_TEST_FRONT_APP: 'com.microsoft.teams2' })
-    try {
-      await expect.poll(() => logs.join(''), { timeout: 10_000 }).toContain('[instant] sent')
-      expect(await minis(launched)).toBe(0)
-    } finally {
-      await launched.close()
-    }
-  })
-
-  test('with the terminal setting off, a link from Terminal goes to the main browser', async () => {
-    const { launched, logs } = await start({ INSTANT_TEST_FRONT_APP: 'com.apple.Terminal' }, { terminalLinksSmallWindow: false })
-    try {
-      await expect.poll(() => logs.join(''), { timeout: 10_000 }).toContain('[instant] sent')
-      expect(await minis(launched)).toBe(0)
-    } finally {
-      await launched.close()
-    }
-  })
-
   test('Settings says which app gets the links, and the Make default action reaches the app', async () => {
     const { launched, logs } = await start({ INSTANT_TEST_DEFAULT: '0', INSTANT_TEST_WEB_APP: 'Safari', INSTANT_TEST_PACKAGED: '1' })
     try {
@@ -649,15 +616,15 @@ test.describe('links from terminals, and the default browser note', () => {
         }
         throw new Error('settings page not found')
       })()
-      type Api = { get(): Promise<{ defaultBrowser: { text: string; canMakeDefault: boolean }; settings: { terminalLinksSmallWindow: boolean } }>; action(a: object): Promise<unknown> }
+      type Api = { get(): Promise<{ defaultBrowser: { text: string; canMakeDefault: boolean } }>; action(a: object): Promise<unknown> }
       const view = await settings.evaluate(() => (window as unknown as { instantSettings: Api }).instantSettings.get())
       expect(view.defaultBrowser.text).toContain('Links go to Safari now.')
       expect(view.defaultBrowser.canMakeDefault).toBe(true)
       await expect(settings.getByRole('button', { name: 'Make default' })).toBeVisible()
-      expect(view.settings.terminalLinksSmallWindow).toBe(true)
-      // The page shows the row and the new switch.
+      // The page shows the row, and the keys that send a link to the main browser. The old terminal switch is gone.
       await expect(settings.getByText('Default browser', { exact: true })).toBeVisible()
-      await expect(settings.getByText('Links from terminals and code editors', { exact: true })).toBeVisible()
+      await expect(settings.getByText('Keys for your main browser', { exact: true })).toBeVisible()
+      await expect(settings.getByText('Links from terminals and code editors', { exact: true })).toHaveCount(0)
       await settings.evaluate(() => (window as unknown as { instantSettings: Api }).instantSettings.action({ type: 'make-default-browser' }))
       await expect.poll(() => logs.join(''), { timeout: 5000 }).toContain('[instant] make default requested')
     } finally {

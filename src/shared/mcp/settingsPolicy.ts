@@ -34,7 +34,6 @@ export const SETTING_ACCESS: Record<keyof Settings, 'safe' | 'read' | 'hidden'> 
   liveTabsOff: 'read',
   skippedVersions: 'read',
   warmWindow: 'safe',
-  terminalLinksSmallWindow: 'safe',
   pinSize: 'safe',
   pinArmMs: 'safe',
   maxPins: 'safe',

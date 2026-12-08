@@ -20,10 +20,10 @@ import { matchMergedMarks } from '../shared/browserBookmarks'
 import { perf, watchMainThread } from './perf'
 import { warmNetwork } from './warmup'
 import { OwnHistory } from './ownHistory'
-import { isDefaultBrowser, isTestMode, readLinkContext } from './heldKeys'
+import { isDefaultBrowser, isTestMode, readModifierMask } from './heldKeys'
 import { listDiaProfiles, openInDiaProfile } from './dia'
 import { DIA_ID } from '../shared/dia'
-import { LINK_KEY_PRESETS, decideRoute, isTerminalApp } from '../shared/linkRouter'
+import { LINK_KEY_PRESETS, decideRoute } from '../shared/linkRouter'
 import { resolveInput } from '../shared/resolveInput'
 import { MiniWindowManager } from './miniWindow'
 import { PinManager } from './pins/pinManager'
@@ -119,20 +119,18 @@ async function sendTo(browser: BrowserInfo | null, url: string, profile: string 
 }
 
 /**
- * A link arrived from another app. While Talaria is the default browser (and the router is on),
- * it goes to the main browser, unless the chosen keys are held, or the link comes from a terminal or a code
- * editor: then it opens in a mini window.
+ * A link arrived from another app. It opens in a mini window. While Talaria is the default browser (and the
+ * router is on), holding the chosen keys sends it to the main browser instead.
  */
 async function routeLink(url: string): Promise<void> {
   const settings = appSettings
   if (!settings || !miniWindows) return
   const s = settings.get()
   if (!s.linkRouter || !isDefaultBrowser()) { miniWindows.open(url); return } // router off: always a mini window
-  const [context, browsers] = await Promise.all([readLinkContext(), detectBrowsers()])
+  const [mask, browsers] = await Promise.all([readModifierMask(), detectBrowsers()])
   const main = pickMainBrowser(browsers, s.mainBrowserId)
   const required = LINK_KEY_PRESETS.find((p) => p.id === s.linkRouterKeys)?.keys ?? []
-  const fromTerminal = s.terminalLinksSmallWindow && isTerminalApp(context.frontApp)
-  const route = decideRoute({ enabled: true, isDefault: true, required, mask: context.mask, hasMainBrowser: main !== null, fromTerminal })
+  const route = decideRoute({ enabled: true, isDefault: true, required, mask, hasMainBrowser: main !== null })
   if (route === 'mini') miniWindows.open(url)
   else await sendTo(main, url, s.diaProfile)
 }
@@ -529,7 +527,9 @@ if (!app.requestSingleInstanceLock()) {
       event.preventDefault()
       quitReady = true
       // Pins are saved first, then the last changes are sent to Drive (at most 4 seconds), then the app quits for real.
-      void pinManager.prepareQuit().then(() => syncManager?.flush(4000)).catch(() => {}).finally(() => app.quit())
+      // setImmediate is needed. When macOS starts the quit and there is nothing to save, this line is reached while that
+      // first quit is still going on. A quit started inside it is forgotten, and the app stays running with no windows.
+      void pinManager.prepareQuit().then(() => syncManager?.flush(4000)).catch(() => {}).finally(() => setImmediate(() => app.quit()))
       return
     }
     // Stop background work first, so nothing answers into windows that are closing.

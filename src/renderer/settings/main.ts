@@ -497,12 +497,11 @@ function sectionRows(section: Section): HTMLElement[] {
         head('Links from other apps', 'What happens when you click a link in another app.'),
         row('Link router',
           view.isDefaultBrowser
-            ? 'Active. Links you click in other apps go to your main browser. Hold the keys below while you click to open the link in a small window instead.'
+            ? 'Active. Links you click in other apps open in a small window. Hold the keys below while you click to open the link in your main browser instead.'
             : 'Not active yet. It works only while Talaria is your default browser. Links open in a small window until then.',
           toggle('linkRouter')),
-        row('Keys for a small window', 'Hold these keys while you click a link in another app.',
-          select(LINK_KEY_PRESETS.map((p) => ({ label: p.label, value: p.id })), s.linkRouterKeys, (linkRouterKeys) => void save({ linkRouterKeys }))),
-        row('Links from terminals and code editors', 'They open in a small window, with no keys needed. It covers Terminal, iTerm, Warp, Ghostty, VS Code and similar apps, and suits sign-in pages from commands such as "gh auth login". Passkeys and security keys may not work in the small window.', toggle('terminalLinksSmallWindow'))
+        row('Keys for your main browser', 'Hold these keys while you click a link in another app. For a sign-in with a passkey or security key, use them: it may not work in a small window.',
+          select(LINK_KEY_PRESETS.map((p) => ({ label: p.label, value: p.id })), s.linkRouterKeys, (linkRouterKeys) => void save({ linkRouterKeys })))
       ]
     case 'Search engine': {
       const known = view.engines.some((e) => e.template === s.searchTemplate)

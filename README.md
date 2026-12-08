@@ -187,7 +187,7 @@ In Settings > General you can choose which Dia profile "send to browser" opens p
 
 ## Link router
 
-If you make Instant Browser your default browser, every link you click in another app (Teams, Slack, mail) reaches it first. It then sends the link to your main browser as a new tab, unless you hold **Option+Command** while you click: then the link opens in a small window. You can change the keys, or turn the router off, in Settings. It works only while Instant Browser is the default browser. Links that come from a terminal or a code editor (for example from `gh auth login`) open in a small window with no keys needed; you can turn that off in Settings. In Settings, General, "Default browser" shows which app macOS sends links to now, and a "Make default" button asks macOS to switch; macOS asks you to confirm, and nothing changes until you do. The app never changes your default by itself.
+If you make Instant Browser your default browser, every link you click in another app (Teams, Slack, mail) reaches it first. The link opens in a small window. Hold **Option+Command** while you click to send it to your main browser as a new tab instead. You can change the keys, or turn the router off, in Settings. The keys work only while Instant Browser is the default browser. For a sign-in with a passkey or security key, use the keys: it may not work in a small window. In Settings, General, "Default browser" shows which app macOS sends links to now, and a "Make default" button asks macOS to switch; macOS asks you to confirm, and nothing changes until you do. The app never changes your default by itself.
 
 ## Settings
 

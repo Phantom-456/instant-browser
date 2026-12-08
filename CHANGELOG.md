@@ -34,7 +34,11 @@ Its number is never used again.
 - **Agents can move around in windows**: navigate a window to an address, go back, go forward and reload. Each is logged in Recent activity and follows the Open windows switch.
 - **Agent activity and switches**: Settings > Agents lists the changes agents made (not what they read), and has switches for agent folders, opening windows and pins.
 
+### Changed
+- **Links from other apps now open in a small window.** Hold Option+Command while you click to send a link to your main browser instead (before, it was the other way round). The switch "Links from terminals and code editors" is gone, because every link opens in a small window now.
+
 ### Fixed
+- **Quit now ends the app the first time.** After a Quit from the menu bar or the Dock, or a log out or restart, Talaria could close its windows but keep running with its parts switched off, and a second Quit was needed.
 - **Settings: the keyboard focus stays where it was.** After you change something with the keyboard, such as a switch or a button, the page no longer loses your place.
 - **Agents settings: empty lists and red buttons.** Empty lists show a short grey line instead of an empty row, the Clear button hides when there is nothing to clear, and buttons that remove or clear something are red.
 - **Settings: nothing hides under the top strip, and the window works when small.** The page scrolls below the drag strip so every button stays clickable, the sidebar is narrower in a small window, and buttons and sidebar items show a focus ring when you use the keyboard.
