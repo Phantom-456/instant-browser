@@ -36,6 +36,8 @@ test('refuses an empty Unreleased section or a version that exists', () => {
 
 test('works on the real changelog', () => {
   const real = readFileSync('CHANGELOG.md', 'utf8').replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n- Something\n')
-  const out = releaseChangelog(real, '0.3.1', '2026-12-01')
-  expect(checkVersion({ pkgVersion: '0.3.1', changelog: out })).toEqual([])
+  // The next patch of whatever is current, so a release does not break this test.
+  const next = nextVersion((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version, 'patch')
+  const out = releaseChangelog(real, next, '2099-01-01')
+  expect(checkVersion({ pkgVersion: next, changelog: out })).toEqual([])
 })
