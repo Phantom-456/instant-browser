@@ -13,6 +13,8 @@ const description = el<HTMLDivElement>('description')
 const follow = el<HTMLButtonElement>('follow')
 const offload = el<HTMLButtonElement>('offload')
 const remove = el<HTMLButtonElement>('remove')
+const extensions = el<HTMLButtonElement>('extensions')
+const list = el<HTMLDivElement>('list')
 const live = el<HTMLDivElement>('live')
 const edge = document.getElementById('edge') as unknown as SVGSVGElement
 const gradient = document.getElementById('pg') as unknown as SVGLinearGradientElement
@@ -22,6 +24,7 @@ el<HTMLSpanElement>('offload-icon').innerHTML = ICONS.offload ?? ''
 const cd = offload.querySelector('.cd') as SVGSVGElement
 const cdLeft = offload.querySelector('.left') as SVGCircleElement
 remove.innerHTML = ICONS.close ?? ''
+extensions.innerHTML = ICONS.extensions ?? ''
 const iconEl = el<HTMLSpanElement>('icon')
 let shownIcon: string | null | undefined
 /** The website's own icon when it has one; otherwise the same pin icon as the toolbar button. */
@@ -61,6 +64,35 @@ const place = (node: HTMLElement, box: Box) => {
 const fromCircle = (node: HTMLElement, box: Box, c: Box) => {
   node.style.setProperty('--dx', `${c.x + c.width / 2 - (box.x + box.width / 2)}px`)
   node.style.setProperty('--dy', `${c.y + c.height / 2 - (box.y + box.height / 2)}px`)
+}
+
+/** The list is drawn again only when it changed, so a click never lands on a button that was just replaced. */
+let shownList = ''
+function renderList(next: PinView): void {
+  const items = next.extensions?.items ?? []
+  const key = JSON.stringify(items.map((i) => [i.id, i.on]))
+  if (key === shownList) return
+  shownList = key
+  const focused = (document.activeElement as HTMLElement | null)?.dataset?.id
+  list.replaceChildren(...items.map((item) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'item'
+    button.dataset.id = item.id
+    button.title = `${item.name}: ${item.on ? 'on' : 'off'}`
+    button.setAttribute('aria-label', item.name)
+    button.setAttribute('aria-pressed', String(item.on))
+    if (item.icon) {
+      const img = document.createElement('img')
+      img.alt = ''
+      img.draggable = false
+      img.src = item.icon
+      button.append(img)
+    } else button.innerHTML = ICONS.extensions ?? ''
+    button.addEventListener('click', () => api.send({ type: 'extension', id: item.id }))
+    return button
+  }))
+  if (focused) list.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus()
 }
 
 function announce(text: string): void {
@@ -126,7 +158,19 @@ function render(next: PinView): void {
       place(node, box)
       fromCircle(node, box, next.circle)
     }
+    if (p.extensions) {
+      place(extensions, p.extensions)
+      fromCircle(extensions, p.extensions, next.circle)
+    }
+    if (p.list) {
+      place(list, p.list)
+      fromCircle(list, p.list, next.circle)
+    }
   }
+  extensions.hidden = next.extensions === null
+  list.hidden = !next.extensions?.open
+  extensions.setAttribute('aria-expanded', String(!!next.extensions?.open))
+  renderList(next)
   follow.setAttribute('aria-label', next.following ? 'Stop following me to other desktops' : 'Follow me to other desktops')
   follow.setAttribute('aria-pressed', String(next.following))
   follow.title = follow.getAttribute('aria-label') ?? ''
@@ -190,7 +234,7 @@ function pointer(x: number, y: number): void {
   const parts = open ? view.parts : null
   const inside =
     overCircle(view.circle, x, y) ||
-    (open && parts !== null && [parts.description, parts.follow, parts.offload, parts.remove].some((b) => hit(b, x, y, inflate)))
+    (open && parts !== null && [parts.description, parts.follow, parts.offload, parts.remove, parts.extensions, parts.list].some((b) => !!b && hit(b, x, y, inflate)))
   if (inside !== lastInside) {
     lastInside = inside
     api.send({ type: 'pointer', inside })
@@ -235,6 +279,7 @@ circle.addEventListener('keydown', (event) => {
 // ---- The bubbles ----
 follow.addEventListener('click', () => api.send({ type: 'follow' }))
 remove.addEventListener('click', () => api.send({ type: 'remove' }))
+extensions.addEventListener('click', () => api.send({ type: 'extensions' }))
 
 // Offload: drag the bubble toward the pin to offload; a plain click pauses or resumes the countdown.
 offload.addEventListener('pointerdown', (event) => {

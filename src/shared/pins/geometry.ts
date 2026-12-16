@@ -13,6 +13,10 @@ export const PILL_INSET = 5
 export const BUBBLE_FACTOR = 0.6 // Follow, Offload and Remove
 export const BUBBLE_MIN = 26 // the pin is as small as the toolbar button, so the bubbles keep a size a finger can hit
 export const GAP = 6
+/** One icon in the list of extensions, the room around the icons, and the list's height. */
+export const LIST_ITEM = 34
+export const LIST_PAD = 5
+export const LIST_HEIGHT = 38
 /** Room around the group for the shadow. */
 export const SHADOW_MARGIN = 14
 
@@ -30,6 +34,10 @@ export interface PinLayout {
   follow: Rect
   offload: Rect
   remove: Rect
+  /** The extensions button, only when one was added. */
+  extensions?: Rect
+  /** The list of extension icons, only while it is open. */
+  list?: Rect
   /** Where the centre of the circle is on screen after clamping (it can move when the pin is near an edge). */
   circleCentre: Point
 }
@@ -54,7 +62,7 @@ export function chooseSide(centre: Point, d: number, area: Rect): Side {
   return roomLeft >= roomRight ? 'left' : 'right'
 }
 
-export function armedLayout(centre: Point, d: number, area: Rect, side: Side = chooseSide(centre, d, area)): PinLayout {
+export function armedLayout(centre: Point, d: number, area: Rect, side: Side = chooseSide(centre, d, area), extra?: { list: number }): PinLayout {
   const gap = GAP
   const b = Math.max(d * BUBBLE_FACTOR, BUBBLE_MIN)
   const pillW = Math.min(pillWidth(d), Math.max(d + PILL_INSET * 2, area.width - SHADOW_MARGIN * 2))
@@ -93,8 +101,18 @@ export function armedLayout(centre: Point, d: number, area: Rect, side: Side = c
   const follow = place([far(0), end(0), ...row, above, below])
   const offload = place([below, ...row, above])
   const remove = place([above, ...row, below])
+  // The extensions button joins the row after Follow. Its list opens under it, or above, and may move sideways to fit.
+  const extensions = extra ? place([far(1), end(0), far(2), end(1), far(3), end(2), end(3), far(0)]) : undefined
+  let list: Rect | undefined
+  if (extensions && extra!.list > 0) {
+    const w = extra!.list * LIST_ITEM + LIST_PAD * 2
+    const cx = extensions.x + extensions.width / 2
+    const rows = [1, -1, 2, -2, 3, -3].map((n) => extensions.y + extensions.height / 2 + Math.sign(n) * (b / 2 + gap + LIST_HEIGHT / 2 + (Math.abs(n) - 1) * (LIST_HEIGHT + gap)))
+    const onScreen = (x: number) => Math.min(Math.max(x, -room.left + w / 2), room.right - w / 2)
+    list = place(rows.flatMap((y) => [cx, -dir * (b / 2 + gap + w / 2), dir * (b / 2 + gap + w / 2), cx + dir * w, cx - dir * w].map((x) => box(onScreen(x), y, w, LIST_HEIGHT))))
+  }
 
-  const parts = [circle, description, follow, offload, remove]
+  const parts = [circle, description, follow, offload, remove, ...(extensions ? [extensions] : []), ...(list ? [list] : [])]
   // What you see (without the margin for the shadow) must be on the screen.
   const seenLeft = Math.min(...parts.map((r) => r.x))
   const seenTop = Math.min(...parts.map((r) => r.y))
@@ -122,6 +140,8 @@ export function armedLayout(centre: Point, d: number, area: Rect, side: Side = c
     follow: rel(follow),
     offload: rel(offload),
     remove: rel(remove),
+    ...(extensions ? { extensions: rel(extensions) } : {}),
+    ...(list ? { list: rel(list) } : {}),
     circleCentre
   }
 }

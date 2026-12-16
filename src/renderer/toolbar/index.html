@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; style-src 'self'" />
     <title>Talaria Toolbar</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -23,10 +23,12 @@
     <div class="group" id="actions">
       <button class="icon" id="bookmark" title="Bookmark this page" data-icon="star"></button>
       <button class="icon" id="follow" title="Follow me to other desktops" data-icon="follow"></button>
+      <button class="icon" id="extensions" title="Extensions" aria-label="Extensions that are on in this window" data-icon="extensions" hidden></button>
       <button class="icon" id="collapse" title="Collapse to a pin on the desktop" data-icon="collapse"></button>
       <button class="icon" id="send" title="Send to main browser. Only the address moves; text you typed in the page is not kept." data-icon="send"></button>
       <button class="icon" id="pick" title="Send to another browser" data-icon="more"></button>
       <button class="icon" id="close" title="Close" data-icon="close"></button>
+      <div id="pill" role="group" aria-label="Extensions" hidden></div>
     </div>
 
     <div id="error" hidden></div>

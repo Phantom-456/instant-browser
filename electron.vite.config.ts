@@ -14,7 +14,8 @@ export default defineConfig({
           preview: resolve(__dirname, 'src/preload/preview.ts'),
           manager: resolve(__dirname, 'src/preload/manager.ts'),
           bubble: resolve(__dirname, 'src/preload/bubble.ts'),
-          page: resolve(__dirname, 'src/preload/page.ts')
+          page: resolve(__dirname, 'src/preload/page.ts'),
+          extensions: resolve(__dirname, 'src/preload/extensions.ts')
         }
       }
     }

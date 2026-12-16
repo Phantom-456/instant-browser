@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { findDecision, originOf, permissionKeys, permissionLabel, requestLabel, savedDecision, withDecision, withoutDecision } from '../../src/shared/permissions'
+import { PageGrants, findDecision, originOf, permissionKeys, permissionLabel, requestLabel, savedDecision, withDecision, withoutDecision } from '../../src/shared/permissions'
 
 test('origin is taken from web URLs only', () => {
   expect(originOf('https://meet.google.com/abc?x=1')).toBe('https://meet.google.com')
@@ -44,4 +44,18 @@ describe('camera and microphone are remembered apart (bug hunt 13)', () => {
     expect(requestLabel(permissionKeys('media', ['audio']))).toBe('use your microphone')
     expect(requestLabel(permissionKeys('media', ['video', 'audio']))).toBe('use your camera and microphone')
   })
+})
+
+test('an Allow without "Remember" counts for the page that asked, until that page is dropped', () => {
+  const grants = new PageGrants()
+  grants.add(1, 'https://call.test', ['media:audio'])
+  expect(grants.has(1, 'https://call.test', ['media:audio'])).toBe(true)
+  expect(grants.has(1, 'https://call.test', ['media:audio', 'media:video'])).toBe(false) // the camera was not allowed
+  expect(grants.has(2, 'https://call.test', ['media:audio'])).toBe(false) // another page of the site must ask
+  expect(grants.has(1, 'https://other.test', ['media:audio'])).toBe(false)
+  // Electron gives no page when a frame from another site, inside a page, asks whether it has the permission.
+  expect(grants.has(null, 'https://call.test', ['media:audio'])).toBe(true)
+  grants.drop(1)
+  expect(grants.has(1, 'https://call.test', ['media:audio'])).toBe(false)
+  expect(grants.has(null, 'https://call.test', ['media:audio'])).toBe(false)
 })

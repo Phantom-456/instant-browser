@@ -8,11 +8,14 @@ interface InstantManager {
 }
 const api = (window as unknown as { instantManager: InstantManager }).instantManager
 
-let view: ManagerView = { agentFolders: [], pins: [], archive: [], windows: [], bookmarks: [], history: [], devices: [], browserMarks: { count: 0, tree: { name: '', folders: [], marks: [] } }, tabs: [], platform: '', maxPins: 12 }
+let view: ManagerView = { extensions: [], agentFolders: [], pins: [], archive: [], windows: [], bookmarks: [], history: [], devices: [], browserMarks: { count: 0, tree: { name: '', folders: [], marks: [] } }, tabs: [], platform: '', maxPins: 12 }
 const expanded = new Set<string>()
 let renaming: string | null = null
 let editingBookmark: string | null = null
 let historyShown = 25
+/** The store link being typed, kept when the list is drawn again. */
+let linkText = ''
+let adding = false
 
 const main = document.getElementById('main') as HTMLElement
 const summary = document.getElementById('summary') as HTMLElement
@@ -21,7 +24,7 @@ const tabsBar = document.getElementById('tabs') as HTMLElement
 const toastBox = document.getElementById('toast') as HTMLElement
 const toastText = document.getElementById('toast-text') as HTMLElement
 
-type SectionId = 'pins' | 'windows' | 'bookmarks' | 'history' | 'browsers' | 'computers' | 'archive' | 'agents'
+type SectionId = 'pins' | 'windows' | 'bookmarks' | 'history' | 'browsers' | 'computers' | 'extensions' | 'archive' | 'agents'
 /** Which section the tab bar shows: all of them, or one. */
 let tab: 'all' | SectionId = 'all'
 /** Words typed in the search box: a row shows only if every word is somewhere in it. */
@@ -198,6 +201,39 @@ window.addEventListener('pagehide', flushPending)
 
 interface Section { id: SectionId; title: string; count: number; label: string; body: () => HTMLElement[] }
 
+async function addExtension(): Promise<void> {
+  if (adding || !linkText.trim()) return
+  const before = view.extensions.length
+  adding = true
+  render()
+  try {
+    view = await api.action({ type: 'extension-add', link: linkText })
+  } finally {
+    adding = false
+    if (view.extensions.length > before) linkText = ''
+    render()
+  }
+}
+
+function addRow(): HTMLElement {
+  const input = node('input', { id: 'store-link', className: 'link', type: 'text', value: linkText, maxLength: 500, placeholder: 'Paste a Chrome Web Store link', ariaLabel: 'Chrome Web Store link', spellcheck: false })
+  input.oninput = () => { linkText = input.value }
+  input.onkeydown = (e) => { if (e.key === 'Enter') void addExtension() }
+  const add = btn(adding ? 'Adding…' : 'Add', () => void addExtension(), 'go')
+  add.disabled = adding
+  return node('div', { className: 'row' }, node('span'), input, node('div', { className: 'actions' }, add))
+}
+
+function extensionRow(e: ManagerView['extensions'][number]): HTMLElement {
+  const picture = e.icon ? node('img', { className: 'picture', src: e.icon, alt: '' }) : node('span', { className: 'swatch' })
+  return node('div', { className: 'row', id: `ext-${e.id}` }, picture,
+    node('div', { className: 'text' }, node('div', { className: 'name' }, e.name), node('div', { className: 'url' }, `Version ${e.version}. ${e.description}`),
+      ...(e.pins > 0 ? [node('div', { className: 'chips' }, node('span', { className: 'chip live' }, `On in ${plural(e.pins, 'pin')}`))] : [])),
+    node('div', { className: 'actions' },
+      ...(e.hasSettings ? [btn('Settings', () => void run({ type: 'extension-settings', id: e.id }), '', 'Open the extension’s own settings')] : []),
+      btn('Remove', () => void run({ type: 'extension-remove', id: e.id }), 'danger', 'Deletes the extension from this computer')))
+}
+
 function sections(): Section[] {
   const pins = view.pins.filter((r) => matches(r.label, r.url))
   const archive = view.archive.filter((r) => matches(r.label, r.url))
@@ -297,6 +333,14 @@ function sections(): Section[] {
         actionsOf([btn('Open here', () => void run({ type: 'open-url', url: t.url }), 'go', 'Opens this page in a window on this computer.')], [])))
     ]) })
   }
+  const extensions = view.extensions.filter((e) => matches(e.name, e.description))
+  list.push({ id: 'extensions', title: 'Add an extension', count: extensions.length, label: 'Extensions', body: () => [
+    addRow(),
+    node('h2', {}, 'Added'),
+    ...(extensions.length === 0 ? [node('div', { className: 'empty' }, searching ? 'No extension matches.' : 'No extensions yet.')] : []),
+    ...extensions.map(extensionRow),
+    node('div', { className: 'note' }, 'Add only extensions you trust. An extension can read the pages where it is on. Not every Chrome extension works in Talaria. Turn one on for a pin with the puzzle button next to the pin.')
+  ] })
   list.push({ id: 'archive', title: `Archive (${archive.length})`, count: archive.length, label: 'Archive', body: () => [
     ...(archive.length === 0 ? [node('div', { className: 'empty' }, searching ? 'No archived pin matches.' : 'Nothing here. Pins you remove wait here until you put them back or delete them for good.')] : []),
     ...archive.map(pinRow)
@@ -321,9 +365,10 @@ function focusBack(mark: string | null): void {
 let lastTab: 'all' | SectionId | null = null
 function render(): void {
   const mark = focusMark()
+  const inLink = document.activeElement?.id === 'store-link'
   const all = sections()
   const live = view.pins.filter((p) => p.state === 'resident').length
-  summary.textContent = `${view.pins.length} of ${view.maxPins} pins, ${live} with a live page (about 20 MB each)`
+  summary.textContent = tab === 'extensions' ? 'Extensions you add here can be turned on for a pin.' : `${view.pins.length} of ${view.maxPins} pins, ${live} with a live page (about 20 MB each)`
   if (tab !== 'all' && !all.some((s) => s.id === tab)) tab = 'all' // that section is gone (for example the other computers list)
 
   tabsBar.replaceChildren(...[{ id: 'all' as const, label: 'All', count: -1 }, ...all.map((s) => ({ id: s.id, label: s.label, count: s.count }))].map((t) => {
@@ -341,6 +386,7 @@ function render(): void {
   main.classList.toggle('switch', lastTab !== tab)
   lastTab = tab
   focusBack(mark)
+  if (inLink) document.getElementById('store-link')?.focus({ preventScroll: true })
 }
 
 search.addEventListener('input', () => { historyShown = 25; render() })

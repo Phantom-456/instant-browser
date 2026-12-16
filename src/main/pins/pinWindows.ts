@@ -12,9 +12,12 @@ export type PinOut =
   | { type: 'restore' | 'follow' | 'remove' | 'offload' | 'offload-toggle' | 'offload-resume' }
   | { type: 'moved'; centre: Point }
   | { type: 'rename'; text: string }
+  | { type: 'extension'; extensionId: string }
 
 export interface PinWindowDeps {
   diameter: () => number
+  /** The extensions that were added. */
+  extensions?: () => Array<{ id: string; name: string; icon: string | null }>
   /** How long the pointer must rest on the pin before it takes clicks. */
   armMs?: () => number
   /** The usable screen area (without the menu bar and the Dock) around a point. */
@@ -40,6 +43,7 @@ export class PinWindow {
   private side: Side = 'left'
   private dragging = false
   private renaming = false
+  private listOpen = false
   private shrinkPending = false
   private tickTimer: ReturnType<typeof setTimeout> | null = null
   private shrinkTimer: ReturnType<typeof setTimeout> | null = null
@@ -168,6 +172,16 @@ export class PinWindow {
         // Clicks only count once the pin has armed.
         if (takesClicks(this.arm)) this.deps.onEvent(this.record.id, { type: event.type })
         return
+      case 'extensions':
+        if (takesClicks(this.arm)) {
+          this.listOpen = !this.listOpen
+          this.applyBounds()
+          this.push()
+        }
+        return
+      case 'extension':
+        if (takesClicks(this.arm) && typeof event.id === 'string') this.deps.onEvent(this.record.id, { type: 'extension', extensionId: event.id })
+        return
       case 'rename-start':
         if (takesClicks(this.arm) && !this.renaming) this.setRenaming(true)
         return
@@ -210,7 +224,10 @@ export class PinWindow {
       this.shrinkPending = false
       if (this.shrinkTimer) clearTimeout(this.shrinkTimer)
     }
-    if (isOpen(before) && !isOpen(this.arm)) this.scheduleShrink()
+    if (isOpen(before) && !isOpen(this.arm)) {
+      this.listOpen = false
+      this.scheduleShrink()
+    }
     this.scheduleTick()
     this.applyBounds()
     this.push()
@@ -245,6 +262,7 @@ export class PinWindow {
     this.dragging = true
     this.drag = { pointer, centre: this.centre }
     this.arm = IDLE // the pieces fold away while the pin is carried
+    this.listOpen = false
     this.shrinkPending = false
     if (this.tickTimer) clearTimeout(this.tickTimer)
     this.applyBounds()
@@ -274,7 +292,9 @@ export class PinWindow {
   private layout() {
     const d = this.deps.diameter()
     const open = !this.dragging && (isOpen(this.arm) || this.shrinkPending)
-    if (open) return { ...armedLayout(this.centre, d, this.deps.workAreaFor(this.centre), this.side), open: true as const }
+    const installed = this.deps.extensions?.().length ?? 0
+    const extra = installed ? { list: this.listOpen ? installed : 0 } : undefined
+    if (open) return { ...armedLayout(this.centre, d, this.deps.workAreaFor(this.centre), this.side, extra), open: true as const }
     const bounds = restingBounds(this.centre, d)
     return { bounds, circle: { x: SHADOW_MARGIN, y: SHADOW_MARGIN, width: d, height: d }, open: false as const }
   }
@@ -296,6 +316,7 @@ export class PinWindow {
     const stops = this.record.gradient.stops
     const mid = stops[Math.floor(stops.length / 2)]!
     const label = labelOf(this.record)
+    const installed = this.deps.extensions?.() ?? []
     return {
       id: this.record.id,
       label,
@@ -315,10 +336,14 @@ export class PinWindow {
       renaming: this.renaming,
       customLabel: this.record.label ?? '',
       countdown: this.countdown,
+      extensions: installed.length === 0 ? null : {
+        open: this.listOpen,
+        items: installed.map((e) => ({ id: e.id, name: e.name, icon: e.icon, on: this.record.extensions.includes(e.id) }))
+      },
       d: this.deps.diameter(),
       circle: layout.circle,
       parts: layout.open
-        ? { side: layout.descriptionSide, description: layout.description, follow: layout.follow, offload: layout.offload, remove: layout.remove }
+        ? { side: layout.descriptionSide, description: layout.description, follow: layout.follow, offload: layout.offload, remove: layout.remove, extensions: layout.extensions, list: layout.list }
         : null
     }
   }

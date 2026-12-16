@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DownloadPaths } from './downloadPath'
 import { downloadLog } from './downloadLog'
 import { httpsUpgrade } from '../shared/httpsFirst'
-import { PROMPT_PERMISSIONS, originOf, permissionKeys, requestLabel, savedDecision } from '../shared/permissions'
+import { PROMPT_PERMISSIONS, PageGrants, originOf, permissionKeys, requestLabel, savedDecision } from '../shared/permissions'
 import type { PermissionFile } from './permissionFile'
 import type { SettingsFile } from './settingsFile'
 
@@ -43,6 +43,20 @@ export function initWebSession(deps: { settings: SettingsFile; permissions: Perm
   // The swipe preload: it only watches the trackpad in pages (see preload/page.ts).
   ses.registerPreloadScript({ type: 'frame', filePath: join(__dirname, '../preload/page.js') })
 
+  // Camera and microphone allowed without "Remember for this site". Without this record the page got the devices but was
+  // told "denied" when it asked, and call pages then act as if they were blocked.
+  const grants = new PageGrants()
+  const watched = new WeakSet<WebContents>()
+  const holdFor = (wc: WebContents, origin: string, keys: string[]): void => {
+    const page = wc.id
+    if (!watched.has(wc)) {
+      watched.add(wc)
+      wc.on('did-navigate', () => grants.drop(page))
+      wc.once('destroyed', () => grants.drop(page))
+    }
+    grants.add(page, origin, keys)
+  }
+
   // Permission prompt. Anything not in PROMPT_PERMISSIONS is denied without asking.
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     // Full screen for a video or a game, as in every browser: no question. The window can go full screen only while a
@@ -57,6 +71,7 @@ export function initWebSession(deps: { settings: SettingsFile; permissions: Perm
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
     const saved = savedDecision(permissions.list(), origin, keys)
     if (saved) return callback(saved === 'allow')
+    if (grants.has(wc.id, origin, keys)) return callback(true)
     const options = {
       type: 'question' as const,
       message: `${origin} wants to ${requestLabel(keys)}.`,
@@ -70,14 +85,18 @@ export function initWebSession(deps: { settings: SettingsFile; permissions: Perm
     void asked.then(({ response, checkboxChecked }) => {
       const decision = response === 1 ? 'allow' : 'deny'
       if (checkboxChecked) for (const key of keys) permissions.save({ origin, permission: key, decision })
+      else if (decision === 'allow' && permission === 'media' && !wc.isDestroyed()) holdFor(wc, origin, keys)
       callback(decision === 'allow')
     })
   })
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+  ses.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
     if (permission === 'fullscreen') return true
     const origin = originOf(requestingOrigin)
     const type = details.mediaType === 'audio' || details.mediaType === 'video' ? [details.mediaType] : undefined
-    return !!origin && savedDecision(permissions.list(), origin, permissionKeys(permission, type)) === 'allow'
+    if (!origin) return false
+    const keys = permissionKeys(permission, type)
+    const saved = savedDecision(permissions.list(), origin, keys)
+    return saved ? saved === 'allow' : grants.has(wc?.id ?? null, origin, keys)
   })
 
   // HTTPS first: try https for a main page that was asked for over http.

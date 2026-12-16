@@ -22,6 +22,7 @@ import starFill from '@phosphor-icons/core/assets/fill/star-fill.svg?raw'
 import devices from '@phosphor-icons/core/assets/regular/devices.svg?raw'
 import arrowsClockwise from '@phosphor-icons/core/assets/regular/arrows-clockwise.svg?raw'
 import moon from '@phosphor-icons/core/assets/regular/moon.svg?raw'
+import puzzlePiece from '@phosphor-icons/core/assets/regular/puzzle-piece.svg?raw'
 import squaresFour from '@phosphor-icons/core/assets/regular/squares-four.svg?raw'
 
 export const ICONS: Record<string, string> = {
@@ -44,6 +45,7 @@ export const ICONS: Record<string, string> = {
   permissions: squaresFour,
   spinner: circleNotch,
   offload: moon,
+  extensions: puzzlePiece,
   star,
   starFill,
   devices,

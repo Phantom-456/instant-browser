@@ -66,7 +66,7 @@
 
           <article class="cell cell-send reveal">
             <h3>Send it to any browser</h3>
-            <p>One key sends the page to your main browser as a new tab. In Dia, pick the profile it opens in.</p>
+            <p>One key sends the page to your main browser as a new tab. In Dia, pick the profile it opens in. Cmd+Shift+C copies the address on a Mac.</p>
             <ul class="pills" aria-label="Browsers it can send to">
               <li>Dia</li><li>Arc</li><li>Chrome</li><li>Edge</li><li>Brave</li><li>Firefox</li><li>Zen</li><li>Safari</li>
             </ul>
@@ -103,6 +103,16 @@
             <p>One list from Chrome, Edge, Brave, Arc, Dia and Firefox. The same address is one entry, in the folders you already use. It only reads, and it keeps up when a browser changes. Open tabs can be listed too, if you allow it.</p>
           </article>
 
+          <article class="cell cell-ext reveal">
+            <h3>Extensions, only where you want them</h3>
+            <p>New on the Mac: add a Chrome extension in Manage, then turn it on for one pin. New windows have none, and an extension uses memory only while a page that has it on is open. Tried with Dark Reader. Not every extension works.</p>
+          </article>
+
+          <article class="cell cell-links reveal">
+            <h3>Help from your agents</h3>
+            <p>Off until you turn it on. An agent on your Mac can find your bookmarks and history, and open windows for you. Reading a page or clicking in it needs its own switch.</p>
+          </article>
+
           <article class="cell cell-sync reveal">
             <h3>Sync that only you can read</h3>
             <p>Optional. Pins, bookmarks and settings travel through a hidden folder in your own Google Drive. Everything is locked with your passphrase before it leaves, and a recovery key is there if you forget it.</p>
@@ -124,14 +134,15 @@
               <li>Reads only the history and bookmarks of your browsers. Never cookies, never passwords.</li>
               <li>Sync is locked on your computer with your passphrase before it is uploaded.</li>
               <li>Open tabs of other browsers are listed only if you turn it on, and macOS asks first.</li>
-              <li>Updates itself, so browser engine fixes arrive.</li>
             </ul>
           </div>
           <div>
             <h3>What it does not do</h3>
             <ul class="crosses">
               <li>No Google Safe Browsing warnings about phishing sites.</li>
-              <li>No password manager. Keep 1Password or your own. The extension loads here, but the 1Password app does not unlock it.</li>
+              <li>No password manager. Keep 1Password or your own. The 1Password app does not unlock its extension here.</li>
+              <li>An extension you add can read the pages where it is on. Add only ones you trust.</li>
+              <li>The Mac app does not update itself yet. Get new versions, with their engine fixes, from this page.</li>
               <li>Not made for banking. Use "send to browser" and finish in your main browser.</li>
               <li>Not a tabbed browser. One window is one page; keep more in pins and bookmarks.</li>
             </ul>
@@ -150,7 +161,7 @@
               <a class="button" data-asset="mac-arm64" href="#">Apple silicon <span class="size"></span></a>
               <a class="button ghost" data-asset="mac-x64" href="#">Intel <span class="size"></span></a>
             </div>
-            <p class="small-note">Open the file and drag Talaria to Applications. <span data-unsigned hidden>This version is not notarized yet: on first start, right click the app and choose Open.</span></p>
+            <p class="small-note">Open the file and drag Talaria to Applications. <span data-unsigned hidden>This version is not notarized by Apple, so macOS blocks the first start. Then open System Settings, Privacy &amp; Security, and press Open Anyway.</span></p>
           </div>
           <div class="panel panel-win" id="panel-win">
             <h3>Windows</h3>
@@ -180,7 +191,7 @@
         </details>
         <details>
           <summary>How do updates work?</summary>
-          <p>It checks this project's releases on GitHub every few hours, downloads a new version in the background, and installs it when you restart. You can turn it off in Settings.</p>
+          <p>The Mac app is not signed by Apple yet, so it cannot install updates by itself. Download the new version on this page and replace the app. Your pins and settings stay.</p>
         </details>
         <details>
           <summary>Does it work with 1Password?</summary>

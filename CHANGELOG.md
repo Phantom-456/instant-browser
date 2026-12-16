@@ -12,7 +12,13 @@ Its number is never used again.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+The Mac files are not notarized by Apple. On first start macOS blocks the app: open System Settings, Privacy & Security, and press Open Anyway. These files do not update themselves; download a new version when there is one.
+
 ### Added
+- **Chrome extensions for pins** (Mac): add an extension in Manage > Extensions with its Chrome Web Store link, then turn it on for one pin with the puzzle button next to the collapsed pin. In the open window, one puzzle button grows into a row of the extensions that are on, and a click opens the extension's own menu. New windows and pins have none, and an extension is in memory only while a page that has it on is. Tried with Dark Reader. Not every extension works.
+- **Copy the address**: press Cmd+Shift+C in a mini window or an open pin to copy the address of the page.
 - **Copy setup for Antigravity**: each agent in Settings > Agents has a "Copy setup" menu (Claude Code, Codex, Antigravity, other agents) and a "More" menu (new key, remove), both native Mac menus. The row says when the setup text was copied.
 - **Agents can find bookmarks by folder and browser**: `list_browser_bookmarks` now shows each bookmark's folders and browsers, can limit to a folder or a browser, and can read on in steps. A new `list_browser_bookmark_folders` lists the folders with counts. Folders are only read, never changed.
 - **Agents can search your history by time and browser**: `list_history` can limit to a time range and to one browser (for example "pages in Dia since yesterday"), tells how many pages match, and can read on in steps, so it is no longer stuck at the newest 2,000 pages.
@@ -38,6 +44,8 @@ Its number is never used again.
 - **Links from other apps now open in a small window.** Hold Option+Command while you click to send a link to your main browser instead (before, it was the other way round). The switch "Links from terminals and code editors" is gone, because every link opens in a small window now.
 
 ### Fixed
+- A pin you opened no longer comes back by itself when sync runs. Before, sync added it again with the plain pin icon, and it could stay on screen without reacting to the mouse. The other computers keep the pin.
+- **Calls can use your camera and microphone** (Webex and other sites, on a Mac). Talaria was signed without the permissions macOS needs, so macOS blocked both and never asked you. And after Allow without "Remember for this site", the site was still told it had no permission. Such an Allow now counts until you reload or close the page.
 - **Quit now ends the app the first time.** After a Quit from the menu bar or the Dock, or a log out or restart, Talaria could close its windows but keep running with its parts switched off, and a second Quit was needed.
 - **Settings: the keyboard focus stays where it was.** After you change something with the keyboard, such as a switch or a button, the page no longer loses your place.
 - **Agents settings: empty lists and red buttons.** Empty lists show a short grey line instead of an empty row, the Clear button hides when there is nothing to clear, and buttons that remove or clear something are red.
@@ -49,6 +57,9 @@ Its number is never used again.
 - **The search bar bubbles come back after a long time.** When macOS ends a bubble's page, it is loaded again.
 - **Sync: a changed setting is no longer put back** by the next computer that syncs.
 - **Sync: a page you removed from the history no longer comes back** at the next sync.
+
+### Security
+- Electron 45.7.0 (from 45.4.1), with newer Chromium security fixes. Build tools and the updater's version library are updated too.
 
 ## [0.3.0] - 2026-11-22
 
@@ -123,7 +134,8 @@ Version number set in `package.json` but never tagged or published.
 First version: hotkey search bar that opens small floating one-tab browser windows, link router, Dia profile choice,
 search bar history, auto-update from GitHub Releases.
 
-[Unreleased]: https://github.com/Phantom-456/instant-browser/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Phantom-456/instant-browser/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Phantom-456/instant-browser/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Phantom-456/instant-browser/compare/c520afc...v0.3.0
 [0.2.1]: https://github.com/Phantom-456/instant-browser/compare/bfae658...c520afc
 [0.2.0]: https://github.com/Phantom-456/instant-browser/commit/bfae658

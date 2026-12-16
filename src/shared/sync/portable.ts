@@ -54,7 +54,7 @@ export function portablePrefs(settings: Settings): Partial<Pick<Settings, Portab
 export function fromSyncPin(pin: SyncPin, place: { x: number; y: number }, now: number): PinRecord {
   return {
     id: pin.id, url: pin.url, title: pin.title, label: pin.label, syncOff: false, icon: null, state: 'offloaded', archived: pin.archived,
-    archivedAt: pin.archived ? now : null, following: false, gradient: pin.gradient,
+    archivedAt: pin.archived ? now : null, following: false, gradient: pin.gradient, extensions: [],
     window: { x: place.x, y: place.y, width: 480, height: 640 }, anchor: null, pin: place, scroll: null, snapshotAt: null,
     createdAt: pin.createdAt, lastUsedAt: now, restoredAt: null
   }

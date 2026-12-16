@@ -41,6 +41,8 @@ export type ToolbarAction =
   | { type: 'send' }
   | { type: 'pick-browser' }
   | { type: 'close' }
+  /** Open (or close) the menu of one extension that is on in this window. */
+  | { type: 'extension'; id: string }
 
 export interface ToolbarState {
   url: string
@@ -53,6 +55,9 @@ export interface ToolbarState {
   bookmarked: boolean
   loading: boolean
   error: string | null
+  /** The extensions that are on in this window, and the one whose menu is open. */
+  extensions: Array<{ id: string; name: string; icon: string | null }>
+  openExtension: string | null
 }
 
 export const MANAGER_GET = 'manager:get'
@@ -96,7 +101,20 @@ export interface ManagerAgentFolder {
   allowDelete: boolean
   items: Array<{ id: string; title: string; url: string }>
 }
+/** An extension that was added, as the manager lists it. */
+export interface ManagerExtension {
+  id: string
+  name: string
+  version: string
+  description: string
+  /** A small picture as a data address, or null. */
+  icon: string | null
+  /** How many pins have it on. */
+  pins: number
+  hasSettings: boolean
+}
 export interface ManagerView {
+  extensions: ManagerExtension[]
   /** The folders agents made (through MCP). */
   agentFolders: ManagerAgentFolder[]
   /** Bookmarks of your other browsers, merged by address (read only). */
@@ -129,6 +147,8 @@ export type ManagerAction =
   | { type: 'agent-remove-item' | 'agent-move-item'; folderId: string; itemId: string }
   | { type: 'agent-remove-folder'; folderId: string }
   | { type: 'agent-permission'; folderId: string; allowDelete: boolean }
+  | { type: 'extension-add'; link: string }
+  | { type: 'extension-remove' | 'extension-settings'; id: string }
 
 export const PREVIEW_STATE = 'preview:state'
 export const PREVIEW_ACTION = 'preview:action'
@@ -142,6 +162,9 @@ export interface PreviewState {
   message: string
 }
 export type PreviewAction = { type: 'retry' } | { type: 'cancel' }
+
+/** The preload of a page asks which extensions are on for its window. */
+export const EXTENSION_MARKS = 'extensions:marks'
 
 export const PIN_STATE = 'pin:state'
 export const PIN_EVENT = 'pin:event'
@@ -178,6 +201,8 @@ export interface PinView {
   customLabel: string
   /** The countdown to an automatic Offload, shown as a ring on the Offload bubble. */
   countdown: { mode: 'off' | 'running' | 'paused' | 'held'; fraction: number; label: string }
+  /** The extensions for this pin: null when none was ever added (then there is no button). */
+  extensions: null | { open: boolean; items: Array<{ id: string; name: string; icon: string | null; on: boolean }> }
   /** Circle diameter in points. */
   d: number
   /** Rectangles relative to the window. `parts` is null while the pin is closed. */
@@ -188,6 +213,8 @@ export interface PinView {
     follow: { x: number; y: number; width: number; height: number }
     offload: { x: number; y: number; width: number; height: number }
     remove: { x: number; y: number; width: number; height: number }
+    extensions?: { x: number; y: number; width: number; height: number }
+    list?: { x: number; y: number; width: number; height: number }
   }
 }
 
@@ -200,6 +227,9 @@ export type PinEvent =
   | { type: 'offload' }
   | { type: 'offload-toggle' }
   | { type: 'offload-resume' }
+  /** Open or close the list of extensions, and turn one on or off. */
+  | { type: 'extensions' }
+  | { type: 'extension'; id: string }
   | { type: 'rename-start' }
   | { type: 'rename-commit'; text: string }
   | { type: 'rename-cancel' }

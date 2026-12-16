@@ -93,6 +93,7 @@ The windows use macOS glass (vibrancy), soft round shapes and calm animations. L
 | Cmd+L | Go to the address field |
 | Cmd+W | Close |
 | Cmd+R | Reload |
+| Cmd+Shift+C | Copy the address of the page |
 | Cmd+[ and Cmd+] | Back and forward |
 | Cmd+Shift+M | Send the page to your main browser and close |
 | Cmd+Shift+O | Choose a browser to send to |
@@ -133,6 +134,22 @@ Open it from the menu bar icon (Manage), from the round bubble to the right of t
 macOS does not tell apps the names or numbers of your desktops, so pins are listed in one place. A pin whose desktop is gone is still listed and opens from here.
 
 The round **Settings** bubble beside the search bar opens a menu of settings sections when you hover it (Cmd+, does the same from the keyboard).
+
+## Extensions (Mac)
+
+You can use some Chrome extensions on the pins you choose.
+
+1. **Add:** Manage > Extensions, paste the extension's Chrome Web Store link and press Add. Talaria checks that the download is signed for that extension. Settings and Remove are on the same row.
+2. **Turn on for one pin:** point at a collapsed pin, press the puzzle button, then press the icon. A lit icon is on. A page that was in memory is released, and loads again when you open the pin. If it has text you typed and did not send, Talaria asks first.
+3. **Use:** in the open window, point at the puzzle button. It grows into a row of the extensions that are on. Press one to open its own menu. Esc or a click outside closes it.
+
+New windows and pins have no extensions. An extension is in memory only while a page that has it on is in memory. The choice of a pin stays on this computer (it is not synced).
+
+Limits:
+- Add only extensions you trust. An extension can read the pages where it is on. Turning it off for a window stops its page scripts there, but this is not a security wall: its background part keeps the permissions it has.
+- Not every Chrome extension works. No right-click menu items, no extension keyboard shortcuts, no extensions that only react to a click without a menu, no older (Manifest V2) extensions, and no automatic updates (add the link again to update).
+- An extension's settings are the same on every pin.
+- Local files and the Windows app have no extensions.
 
 ## Google Drive sync (optional)
 

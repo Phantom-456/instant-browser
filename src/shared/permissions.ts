@@ -43,6 +43,27 @@ export function savedDecision(saved: SavedPermission[], origin: string, keys: re
   return each.length > 0 && each.every((d) => d === 'allow') ? 'allow' : null
 }
 
+/** Allow without "Remember for this site". It counts for the page that asked, until that page loads again or closes. */
+export class PageGrants {
+  private readonly pages = new Map<number, Set<string>>()
+
+  add(page: number, origin: string, keys: readonly string[]): void {
+    const held = this.pages.get(page) ?? new Set<string>()
+    for (const key of keys) held.add(`${origin} ${key}`)
+    this.pages.set(page, held)
+  }
+
+  /** True when the page holds every key. No page (Electron gives none for a frame from another site): any open page. */
+  has(page: number | null, origin: string, keys: readonly string[]): boolean {
+    const sets = page === null ? [...this.pages.values()] : [this.pages.get(page)]
+    return sets.some((held) => !!held && keys.every((key) => held.has(`${origin} ${key}`)))
+  }
+
+  drop(page: number): void {
+    this.pages.delete(page)
+  }
+}
+
 const LABELS: Record<string, string> = {
   media: 'use your camera or microphone',
   'media:audio': 'use your microphone',

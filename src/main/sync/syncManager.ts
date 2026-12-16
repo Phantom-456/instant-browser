@@ -22,6 +22,8 @@ interface SavedState {
   deviceId: string
   /** Pins deleted for good on this computer that other computers must hear about. */
   deleted: string[]
+  /** Pins opened into a window on this computer: they are not added back unless they change elsewhere. Stays on this computer. */
+  opened: string[]
   lastSyncAt: number | null
   /** When the key on this computer was set or last changed, and how strong the passphrase was rated. */
   keySetAt: number | null
@@ -104,6 +106,7 @@ export class SyncManager {
       return {
         deviceId: typeof raw.deviceId === 'string' && raw.deviceId ? raw.deviceId : randomUUID(),
         deleted: Array.isArray(raw.deleted) ? raw.deleted.filter((x): x is string => typeof x === 'string').slice(0, 5000) : [],
+        opened: Array.isArray(raw.opened) ? raw.opened.filter((x): x is string => typeof x === 'string').slice(-5000) : [],
         lastSyncAt: typeof raw.lastSyncAt === 'number' ? raw.lastSyncAt : null,
         keySetAt: typeof raw.keySetAt === 'number' ? raw.keySetAt : null,
         keyRating: typeof raw.keyRating === 'string' ? raw.keyRating : '',
@@ -112,7 +115,7 @@ export class SyncManager {
         synced: raw.synced && typeof raw.synced === 'object' ? Object.fromEntries(Object.entries(raw.synced).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {}
       }
     } catch {
-      return { deviceId: randomUUID(), deleted: [], lastSyncAt: null, keySetAt: null, keyRating: '', historyClearedAt: 0, historyRemoved: [], synced: {} }
+      return { deviceId: randomUUID(), deleted: [], opened: [], lastSyncAt: null, keySetAt: null, keyRating: '', historyClearedAt: 0, historyRemoved: [], synced: {} }
     }
   }
 
@@ -231,6 +234,13 @@ export class SyncManager {
     this.changed()
   }
 
+  /** A pin was opened here, so it is a window now. Only this computer needs to know: the others keep the pin. */
+  noteOpened(id: string): void {
+    if (!this.deps.auth.isConnected()) return
+    if (!this.saved.opened.includes(id)) this.saved.opened.push(id)
+    this.save()
+  }
+
   /** A pin was deleted for good here. */
   noteDeleted(id: string): void {
     if (!this.deps.auth.isConnected()) return
@@ -346,6 +356,7 @@ export class SyncManager {
     await this.deps.auth.disconnect(true)
     this.deps.crypt.forgetKey() // reconnecting later needs the passphrase again
     this.saved.deleted = []
+    this.saved.opened = []
     this.saved.historyRemoved = []
     this.saved.synced = {}
     this.saved.keySetAt = null
@@ -424,8 +435,12 @@ export class SyncManager {
       if (bookmarksOn) for (const b of bookmarkList) this.saved.synced[b.id] = JSON.stringify(b)
       this.applying = true
       try {
-        const plan = planApply(result.doc, manager.records(), this.saved.deviceId, this.deps.bookmarks.list())
+        const openedHere = Object.fromEntries(this.saved.opened.map((id) => [id, this.saved.synced[id]]))
+        const plan = planApply(result.doc, manager.records(), this.saved.deviceId, this.deps.bookmarks.list(), openedHere)
         manager.applySync(plan)
+        // Forget a note that has done its work: the pin is here again, or the shared file no longer has it.
+        const here = new Set(manager.records().map((r) => r.id))
+        this.saved.opened = this.saved.opened.filter((id) => !here.has(id) && !!result.doc.pins[id])
         if (bookmarksOn) {
           for (const b of [...plan.bookmarks.add, ...plan.bookmarks.update]) { this.deps.bookmarks.take(b); this.saved.synced[b.id] = JSON.stringify(b) }
           for (const id of plan.bookmarks.remove) { this.deps.bookmarks.drop(id); delete this.saved.synced[id] }

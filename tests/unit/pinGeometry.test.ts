@@ -194,3 +194,37 @@ describe('pins at the corners and edges of the screen', () => {
     }
   }
 })
+
+describe('the extensions button and its list', () => {
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  const abs = (l: ReturnType<typeof armedLayout>, r: Rect): Rect => ({ x: r.x + l.bounds.x, y: r.y + l.bounds.y, width: r.width, height: r.height })
+
+  it('is not there when no extension was added', () => {
+    const l = armedLayout({ x: 700, y: 400 }, 30, screen)
+    expect(l.extensions).toBeUndefined()
+    expect(l.list).toBeUndefined()
+  })
+  it('sits next to Follow, with the list under it', () => {
+    const l = armedLayout({ x: 700, y: 400 }, 30, screen, 'left', { list: 2 })
+    expect(l.extensions!.x).toBeGreaterThan(l.follow.x + l.follow.width)
+    expect(l.extensions!.y).toBe(l.follow.y)
+    expect(l.list!.y).toBeGreaterThan(l.extensions!.y + l.extensions!.height)
+  })
+  for (const d of [19, 28, 48]) {
+    for (const items of [1, 6]) {
+      const m = d / 2 + 7
+      for (const c of [{ x: screen.x + m, y: screen.y + m }, { x: screen.x + screen.width - m, y: screen.y + screen.height - m }, { x: 700, y: 400 }, { x: screen.x + screen.width - m, y: screen.y + m }]) {
+        it(`size ${d}, ${items} items at ${Math.round(c.x)},${Math.round(c.y)}: on the screen and on nothing else`, () => {
+          const l = armedLayout(c, d, screen, undefined, { list: items })
+          const others = [l.circle, l.description, l.follow, l.offload, l.remove].map((r) => abs(l, r))
+          for (const part of [abs(l, l.extensions!), abs(l, l.list!)]) {
+            expect(inside(part, screen)).toBe(true)
+            for (const other of others) expect(hit(part, other)).toBe(false)
+          }
+          expect(hit(abs(l, l.extensions!), abs(l, l.list!))).toBe(false)
+          expect(Math.abs(l.circleCentre.x - c.x)).toBeLessThanOrEqual(1)
+        })
+      }
+    }
+  }
+})

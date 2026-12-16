@@ -92,6 +92,16 @@ body[data-open='true'][data-phase='arming'] .part { pointer-events: none; }
 .bubble:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bubble[aria-pressed='true'] { color: var(--accent, #2f7cf6); }
 #remove:hover { color: var(--danger); }
+.part[hidden] { display: none; }
+#extensions[aria-expanded='true'] { color: var(--accent, #2f7cf6); }
+/* The list of extensions: round icons, lit (a ring) when on for this pin. */
+.pill.list { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; padding: 0 5px; cursor: default; }
+.list .item { flex: 0 0 34px; height: 30px; display: grid; place-items: center; border-radius: 50%; outline: none; color: var(--ink-soft); }
+.list .item img, .list .item svg { width: 20px; height: 20px; object-fit: contain; fill: currentColor; opacity: 0.45; filter: grayscale(1); pointer-events: none; }
+.list .item[aria-pressed='true'] { width: 30px; flex-basis: 30px; margin: 0 2px; box-shadow: inset 0 0 0 2px var(--accent, #2f7cf6); color: var(--accent, #2f7cf6); }
+.list .item[aria-pressed='true'] img, .list .item[aria-pressed='true'] svg { opacity: 1; filter: none; }
+.list .item:hover img, .list .item:hover svg { opacity: 1; }
+.list .item:focus-visible { outline: 2px solid var(--ink); }
 /* The countdown ring around the Offload bubble. */
 #offload { position: absolute; }
 #offload .glyph { display: grid; place-items: center; width: 100%; height: 100%; }

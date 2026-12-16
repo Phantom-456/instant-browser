@@ -1,6 +1,6 @@
 {
   "name": "instant-browser",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Hotkey search bar that opens small floating one-tab browser windows.",
   "main": "out/main/index.js",
@@ -22,14 +22,19 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "semver@7": "^7.8.6",
+      "tar": "^8.1.9",
+      "node-gyp": "^13.2.0"
+    }
   },
   "devDependencies": {
     "@phosphor-icons/core": "^2.1.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "@types/sanitize-html": "^2.16.2",
-    "electron": "^45.4.1",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",

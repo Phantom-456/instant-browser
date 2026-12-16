@@ -99,3 +99,8 @@ main.switch > :nth-child(2) { animation-delay: 20ms; } main.switch > :nth-child(
 
 .row { scroll-margin-top: 150px; scroll-margin-bottom: 70px; }
 .row:focus-within { box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 20px rgba(70, 50, 150, 0.12); }
+
+/* Extensions */
+.picture { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
+input.link { width: 100%; box-sizing: border-box; height: 32px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: var(--field); color: var(--ink); font: 500 13px inherit; outline: 2px solid transparent; outline-offset: -1px; }
+input.link:focus { outline-color: var(--accent); }

@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { MANAGER_ACTION, MANAGER_CHANGED, MANAGER_GET, type ManagerAction, type ManagerAgentFolder, type ManagerBookmark, type ManagerDevice, type ManagerHistoryRow, type ManagerLiveTab, type ManagerMarkFolder, type ManagerView } from '../shared/ipc'
+import { MANAGER_ACTION, MANAGER_CHANGED, MANAGER_GET, type ManagerAction, type ManagerAgentFolder, type ManagerBookmark, type ManagerDevice, type ManagerExtension, type ManagerHistoryRow, type ManagerLiveTab, type ManagerMarkFolder, type ManagerView } from '../shared/ipc'
 import type { PinManager } from './pins/pinManager'
 import { preloadPath, rendererPage } from './searchBar'
 
@@ -21,6 +21,10 @@ export class ManagerWindow {
       deleteHistory: (url: string) => void
       editBookmark: (id: string, title: string, url: string) => 'ok' | 'invalid' | 'exists'
       agentFolders: () => ManagerAgentFolder[]
+      extensions: () => ManagerExtension[]
+      addExtension: (link: string) => Promise<void>
+      removeExtension: (id: string) => Promise<void>
+      openExtensionSettings: (id: string) => Promise<void>
       agentRemoveItem: (folderId: string, itemId: string) => void
       agentRemoveFolder: (folderId: string) => void
       agentSetPermission: (folderId: string, allowDelete: boolean) => void
@@ -65,6 +69,25 @@ export class ManagerWindow {
       if (action.type === 'agent-remove-folder') { if (typeof action.folderId === 'string') this.extra.agentRemoveFolder(action.folderId); return this.view() }
       if (action.type === 'agent-permission') { if (typeof action.folderId === 'string') this.extra.agentSetPermission(action.folderId, action.allowDelete === true); return this.view() }
       if (action.type === 'bookmark-local') { if (typeof action.id === 'string') this.extra.setBookmarkLocal(action.id, action.off === true); return this.view() }
+      if (action.type === 'extension-add') {
+        try {
+          if (typeof action.link === 'string') await this.extra.addExtension(action.link.slice(0, 500))
+        } catch (error) {
+          await dialog.showMessageBox(this.win!, { type: 'info', message: 'The extension was not added.', detail: error instanceof Error ? error.message : String(error), buttons: ['OK'] })
+        }
+        return this.view()
+      }
+      if (action.type === 'extension-settings') { if (typeof action.id === 'string') await this.extra.openExtensionSettings(action.id); return this.view() }
+      if (action.type === 'extension-remove') {
+        const item = this.extra.extensions().find((e) => e.id === action.id)
+        if (!item) return this.view()
+        const { response } = await dialog.showMessageBox(this.win!, {
+          type: 'question', message: `Remove ${item.name}?`, detail: 'It is turned off on every pin and window, and deleted from this computer. You can add it again with its store link.',
+          buttons: ['Keep it', 'Remove'], defaultId: 0, cancelId: 0
+        })
+        if (response === 1) await this.extra.removeExtension(item.id)
+        return this.view()
+      }
       await manager.managerAction(action)
       return this.view()
     })
@@ -72,7 +95,7 @@ export class ManagerWindow {
 
   private view(): ManagerView {
     const base = this.pins()?.managerView() ?? { pins: [], archive: [], windows: [], platform: process.platform, maxPins: 12 }
-    return { ...base, bookmarks: this.extra.bookmarks(), history: this.extra.history(), devices: this.extra.devices(), browserMarks: this.extra.browserMarks(), tabs: this.extra.tabs(), agentFolders: this.extra.agentFolders() }
+    return { ...base, bookmarks: this.extra.bookmarks(), history: this.extra.history(), devices: this.extra.devices(), browserMarks: this.extra.browserMarks(), tabs: this.extra.tabs(), agentFolders: this.extra.agentFolders(), extensions: this.extra.extensions() }
   }
 
   /** Tell the page that something changed (a pin was added, offloaded, removed...). */

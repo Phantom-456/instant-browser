@@ -3,13 +3,14 @@ import { isLocalInput } from '../shared/localInput'
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'instant-local', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 import { installQuietWindows } from './testQuiet'
-import { app, dialog, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, shell, systemPreferences, Tray } from 'electron'
+import { app, dialog, ipcMain, Menu, nativeImage, net, nativeTheme, Notification, powerMonitor, safeStorage, screen, shell, systemPreferences, Tray } from 'electron'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { registerHotkey, unregisterHotkey } from './hotkey'
 import { SearchBar } from './searchBar'
 import { SettingsFile } from './settingsFile'
 import { PermissionFile } from './permissionFile'
-import { initWebSession } from './webSession'
+import { getWebSession, initWebSession } from './webSession'
 import { downloadLog } from './downloadLog'
 import { Updater } from './updater'
 import { canSkip, updateLabel, type UpdateState } from '../shared/updateLabel'
@@ -26,6 +27,10 @@ import { DIA_ID } from '../shared/dia'
 import { LINK_KEY_PRESETS, decideRoute } from '../shared/linkRouter'
 import { resolveInput } from '../shared/resolveInput'
 import { MiniWindowManager } from './miniWindow'
+import { ExtensionRuntime } from './extensions/runtime'
+import { ExtensionSettings } from './extensions/pages'
+import { ExtensionStore, downloadUrl } from './extensions/store'
+import { EXTENSION_MARKS } from '../shared/ipc'
 import { PinManager } from './pins/pinManager'
 import { PinStore } from './pins/pinStore'
 import { labelOf } from '../shared/pins/model'
@@ -64,6 +69,17 @@ let tray: Tray | null = null
 let trayMenuRefresh: (() => void) | null = null
 let updater: Updater | null = null
 let miniWindows: MiniWindowManager | null = null
+let extensionStore: ExtensionStore | null = null
+let extensionRuntime: ExtensionRuntime | null = null
+
+/** A package from the Chrome Web Store. No cookies are sent. The tests read it from a folder instead. */
+async function downloadExtension(id: string): Promise<Buffer> {
+  const fake = isTestMode() ? process.env.INSTANT_TEST_CRX_DIR : undefined
+  if (fake) return readFile(join(fake, `${id}.crx`))
+  const response = await net.fetch(downloadUrl(id, process.versions.chrome), { credentials: 'omit' })
+  if (!response.ok) throw new Error(`The store did not send the extension (${response.status}).`)
+  return Buffer.from(await response.arrayBuffer())
+}
 let settingsWindow: SettingsWindow | null = null
 let appSettings: SettingsFile | null = null
 let ownHistory: OwnHistory | null = null
@@ -222,8 +238,16 @@ if (!app.requestSingleInstanceLock()) {
     initWebSession({ settings, permissions })
     ownHistory = new OwnHistory(join(app.getPath('userData'), 'history.json'))
     bookmarkStore = new BookmarkStore(join(app.getPath('userData'), 'bookmarks.json'))
+    extensionStore = new ExtensionStore(join(app.getPath('userData'), 'extensions'), downloadExtension)
+    extensionRuntime = new ExtensionRuntime({
+      session: getWebSession,
+      folder: (id) => extensionStore!.folder(id),
+      preload: join(__dirname, '../preload/extensions.js')
+    })
+    ipcMain.on(EXTENSION_MARKS, (event) => { event.returnValue = extensionRuntime?.marks(event.sender) ?? '' })
     miniWindows = new MiniWindowManager({
       settings,
+      extensions: { runtime: extensionRuntime, installed: () => extensionStore!.list().length > 0, get: (id) => extensionStore?.get(id) },
       onBookmark: (url, title) => { bookmarkStore?.toggle(url, title) },
       onWindowsChanged: () => { if (appSettings?.get().syncOpenPages) syncManager?.changed() },
       isBookmarked: (url) => bookmarkStore?.has(url) ?? false,
@@ -331,7 +355,28 @@ if (!app.requestSingleInstanceLock()) {
     })
     void applyMcp()
     const pinStore = new PinStore(join(app.getPath('userData'), 'pins'))
+    const extensionSettings = new ExtensionSettings({ session: getWebSession, runtime: extensionRuntime, openUrl: (url) => miniWindows?.open(url) })
     managerWindow = new ManagerWindow(() => pinManager, {
+      extensions: () => (extensionStore?.list() ?? []).map((e) => ({ id: e.id, name: e.name, version: e.version, description: e.description, icon: e.iconData, pins: pinManager?.countWithExtension(e.id) ?? 0, hasSettings: !!(e.options ?? e.popup) })),
+      addExtension: async (link) => {
+        const first = extensionStore!.list().length === 0
+        const added = await extensionStore!.add(link)
+        if (first) miniWindows?.releaseSpare() // the ready window was made without what extensions need
+        await extensionRuntime!.reload(added.id) // added again: the new files are used
+        managerWindow?.refresh()
+      },
+      removeExtension: async (id) => {
+        extensionSettings.close(id)
+        await extensionRuntime!.drop(id)
+        pinManager?.dropExtension(id)
+        extensionStore!.remove(id)
+        managerWindow?.refresh()
+      },
+      openExtensionSettings: async (id) => {
+        const item = extensionStore?.get(id)
+        const page = item?.options ?? item?.popup
+        if (item && page) await extensionSettings.open(id, item.name, page)
+      },
       bookmarks: () => (bookmarkStore?.list() ?? []).map((b) => ({ id: b.id, title: b.title, url: b.url, createdAt: b.createdAt, syncOff: b.syncOff === true })),
       devices: () => syncManager?.otherDevices() ?? [],
       openUrl: (url) => miniWindows?.open(url),
@@ -407,9 +452,13 @@ if (!app.requestSingleInstanceLock()) {
     ownHistory!.onRecord = () => { if (settings.get().syncHistory) syncManager?.changed() }
     settings.onChange = () => syncManager?.changed()
     pinStore.onChange = () => { trayMenuRefresh?.(); managerWindow?.refresh(); syncManager?.changed() }
-    pinManager = new PinManager({ settings, minis: miniWindows, store: pinStore })
+    pinManager = new PinManager({
+      settings, minis: miniWindows, store: pinStore,
+      extensions: () => (extensionStore?.list() ?? []).map((e) => ({ id: e.id, name: e.name, icon: e.iconData }))
+    })
     pinManager.start() // saved pins come back, as border-only pins
     pinManager.onDeletedForever = (id) => syncManager?.noteDeleted(id)
+    pinManager.onOpened = (id) => syncManager?.noteOpened(id)
     syncManager.start() // only does anything when Google Drive is connected
     // Sleep and wake: send the latest changes before the computer sleeps (it may give only a moment), and sync again soon after it wakes.
     powerMonitor.on('suspend', () => void syncManager?.flush(3000))

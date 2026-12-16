@@ -10,5 +10,10 @@
   <!-- Lets the app ask Dia to open a link in a chosen profile (it still asks the user first). -->
   <key>com.apple.security.automation.apple-events</key>
   <true/>
+  <!-- Camera and microphone, for sites the user allows (calls). Without these macOS blocks them and does not even ask. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
 </dict>
 </plist>

@@ -5,7 +5,9 @@ import type { SyncBookmark, SyncHistoryItem, SyncPin } from './portable'
 
 /**
  * After a sync, what has to change on THIS computer so it matches the merged document. Pure: it only says what to do.
- *  - add: a pin from another computer that is not here yet (it arrives released, placed by this computer);
+ *  - add: a pin from another computer that is not here yet (it arrives released, placed by this computer).
+ *    A pin that was opened here is a window now, so it is not added again while the shared file still has it as this
+ *    computer last saw it (`openedHere`: its id and that last text). A later change elsewhere brings it back;
  *  - update: a pin that another computer changed (name, title, address, archived). Positions are never touched;
  *  - remove: a pin that was deleted for good on another computer (a tombstone newer than the pin here).
  */
@@ -28,7 +30,7 @@ export interface ApplyPlan {
 const same = (a: SyncPin, b: PinRecord): boolean =>
   a.url === b.url && a.title === b.title && a.label === b.label && a.archived === b.archived
 
-export function planApply(doc: SyncDoc, local: PinRecord[], deviceId: string, localBookmarks: Bookmark[] = []): ApplyPlan {
+export function planApply(doc: SyncDoc, local: PinRecord[], deviceId: string, localBookmarks: Bookmark[] = [], openedHere: Record<string, string | undefined> = {}): ApplyPlan {
   const byId = new Map(local.map((p) => [p.id, p]))
   const plan: ApplyPlan = {
     add: [], update: [], remove: [],
@@ -40,8 +42,9 @@ export function planApply(doc: SyncDoc, local: PinRecord[], deviceId: string, lo
   }
   for (const entry of Object.values(doc.pins)) {
     const mine = byId.get(entry.pin.id)
-    if (!mine) plan.add.push(entry.pin)
-    else if (entry.device !== deviceId && !same(entry.pin, mine)) plan.update.push(entry.pin) // our own changes are already here
+    if (!mine) {
+      if (openedHere[entry.pin.id] !== JSON.stringify(entry.pin)) plan.add.push(entry.pin)
+    } else if (entry.device !== deviceId && !same(entry.pin, mine)) plan.update.push(entry.pin) // our own changes are already here
   }
   for (const id of Object.keys(doc.tombstones)) {
     if (byId.has(id) && !doc.pins[id]) plan.remove.push(id)

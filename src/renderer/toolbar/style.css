@@ -76,3 +76,16 @@ body.mac #close { display: none; }
   overflow: hidden; text-overflow: ellipsis; animation: drop 260ms var(--ease);
 }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* Extensions: the puzzle button grows into a pill; the other buttons hide while it is open. */
+.icon[hidden], #pill[hidden] { display: none; }
+#actions { justify-content: flex-end; }
+#actions.open > .icon { display: none; }
+#pill {
+  display: flex; align-items: center; justify-content: space-evenly; gap: 2px; height: 32px; padding: 0 4px;
+  border-radius: 999px; background: var(--accent-soft); -webkit-app-region: no-drag;
+  animation: grow 220ms var(--ease);
+}
+#pill .icon img { width: 18px; height: 18px; object-fit: contain; pointer-events: none; }
+@keyframes grow { from { opacity: 0; transform: scaleX(0.7); transform-origin: left; } }
+@media (prefers-reduced-motion: reduce) { #pill { animation: none; } }

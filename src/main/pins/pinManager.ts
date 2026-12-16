@@ -22,6 +22,8 @@ export interface PinManagerDeps {
   settings: SettingsFile
   minis: MiniWindowManager
   store: PinStore
+  /** The extensions that were added. */
+  extensions?: () => Array<{ id: string; name: string; icon: string | null }>
 }
 
 /** The live part of a pin. `mini` is the hidden window with its page (resident), or null once the page was released (offloaded). */
@@ -114,7 +116,7 @@ export class PinManager {
     }
   }
 
-  managerView(): Omit<ManagerView, 'bookmarks' | 'devices' | 'history' | 'browserMarks' | 'tabs' | 'agentFolders'> {
+  managerView(): Omit<ManagerView, 'bookmarks' | 'devices' | 'history' | 'browserMarks' | 'tabs' | 'agentFolders' | 'extensions'> {
     const all = this.deps.store.all()
     return {
       pins: activePins(all).map((p) => this.row(p)),
@@ -186,6 +188,20 @@ export class PinManager {
 
   private diameter = () => this.deps.settings.get().pinSize
 
+  /** How many pins have this extension on. */
+  countWithExtension(extensionId: string): number {
+    return this.pins().filter((p) => p.extensions.includes(extensionId)).length
+  }
+
+  /** The person removed an extension: no pin keeps it. */
+  dropExtension(extensionId: string): void {
+    for (const record of this.records()) {
+      if (!record.extensions.includes(extensionId)) continue
+      const next = this.deps.store.update(record.id, (p) => ({ ...p, extensions: p.extensions.filter((x) => x !== extensionId) }))
+      if (next) this.live.get(record.id)?.pin.update(next)
+    }
+  }
+
   /** All pins that are not archived. */
   pins(): PinRecord[] { return activePins(this.deps.store.all()) }
 
@@ -217,11 +233,13 @@ export class PinManager {
       const icon = await minis.faviconData(mini) // the website's own icon, if it has one
       const now = Date.now()
       const record: PinRecord = {
-        ...createPin({ url: info.url, title: info.title, window: info.bounds, pin: centre, following: info.following, gradient, icon, anchor: { x: Math.round(centre.x - info.bounds.x), y: Math.round(centre.y - info.bounds.y) } }, id, now),
+        ...createPin({ url: info.url, title: info.title, window: info.bounds, pin: centre, following: info.following, gradient, icon, anchor: { x: Math.round(centre.x - info.bounds.x), y: Math.round(centre.y - info.bounds.y) }, extensions: minis.extensionsOf?.(mini) ?? [] }, id, now),
         restoredAt: known?.restoredAt ?? null // a window that was just restored is not offloaded for 5 minutes
       }
       store.put(record)
       const pin = this.makePinWindow(record, centre)
+      // Sync may have added this pin again while the window was open: that one goes, or it stays on screen for good.
+      this.live.get(id)?.pin.destroy()
       this.live.set(id, { mini, pin })
       await minis.collapseInto(mini, centre, d)
       pin.show()
@@ -233,6 +251,7 @@ export class PinManager {
   private makePinWindow(record: PinRecord, centre: Point): PinSurface {
     return new PinSurface(record, centre, {
       diameter: this.diameter,
+      extensions: this.deps.extensions,
       armMs: () => this.deps.settings.get().pinArmMs,
       workAreaFor,
       onEvent: (id, event) => void this.onPinEvent(id, event)
@@ -261,6 +280,9 @@ export class PinManager {
         case 'offload':
           await this.offloadLocked(id, { ask: true })
           return
+        case 'extension':
+          await this.toggleExtension(id, event.extensionId)
+          return
         case 'offload-toggle':
           this.automation.toggle(id)
           return
@@ -271,6 +293,28 @@ export class PinManager {
     } finally {
       this.busy.delete(id)
     }
+  }
+
+  // ---- Extensions ----
+
+  /**
+   * Turn one extension on or off for one pin. A page that is in memory is released first (the same safe way as Offload,
+   * which asks before it drops typed text): it loads again, with the new choice, when the pin is opened.
+   */
+  private async toggleExtension(id: string, extensionId: string): Promise<void> {
+    const live = this.live.get(id)
+    const record = this.deps.store.get(id)
+    if (!live || !record) return
+    const on = record.extensions.includes(extensionId)
+    if (!on && !this.deps.extensions?.().some((e) => e.id === extensionId)) return
+    if (live.mini && record.state === 'resident') {
+      const released = await this.offloadLocked(id, { ask: true, forExtensions: true })
+      if (!released.ok) return
+    }
+    const next = this.deps.store.update(id, (p) => ({
+      ...p, extensions: on ? p.extensions.filter((x) => x !== extensionId) : [...p.extensions, extensionId]
+    }))
+    if (next) live.pin.update(next)
   }
 
   // ---- Restore ----
@@ -287,7 +331,7 @@ export class PinManager {
     const centre = live.pin.centrePoint
     live.pin.destroy()
     this.live.delete(id)
-    this.deps.store.delete(id)
+    this.forgetOpened(id)
     // The window grows out of the pin and opens with its Collapse button on the pin, wherever the pin is now.
     await this.deps.minis.reveal(live.mini, record.following, centre, this.windowAt(record, centre), this.diameter())
   }
@@ -315,7 +359,9 @@ export class PinManager {
       following: record.following,
       preview,
       scroll: record.scroll,
-      onLoaded: () => { store.delete(id) },
+      extensions: record.extensions,
+      // Collapsed again while the page was still loading: the pin is on screen, so its record stays.
+      onLoaded: () => { if (!this.live.has(id)) this.forgetOpened(id) },
       onCancel: () => {
         // Back to a pin with the page released.
         const again = store.get(id)
@@ -363,7 +409,7 @@ export class PinManager {
    * and its page. If anything fails the pin stays resident and nothing is lost. `ask` is true for a manual Offload:
    * it asks before it drops text the user typed and did not send.
    */
-  private async offloadLocked(id: string, opts: { ask: boolean }): Promise<OffloadResult> {
+  private async offloadLocked(id: string, opts: { ask: boolean; forExtensions?: boolean }): Promise<OffloadResult> {
     const { minis, store } = this.deps
     const live = this.live.get(id)
     const record = store.get(id)
@@ -376,8 +422,10 @@ export class PinManager {
         const { response } = await dialog.showMessageBox({
           type: 'warning',
           message: 'This page has text you typed and did not send.',
-          detail: 'If you offload the page, that text is lost. The page loads again from its address when you open the pin.',
-          buttons: ['Keep the page', 'Offload anyway'],
+          detail: opts.forExtensions
+            ? 'Changing its extensions loads the page again, so that text is lost.'
+            : 'If you offload the page, that text is lost. The page loads again from its address when you open the pin.',
+          buttons: ['Keep the page', opts.forExtensions ? 'Change anyway' : 'Offload anyway'],
           defaultId: 0,
           cancelId: 0
         })
@@ -424,7 +472,13 @@ export class PinManager {
   private dropPin(id: string): void {
     this.live.get(id)?.pin.destroy()
     this.live.delete(id)
+    this.forgetOpened(id)
+  }
+
+  /** The pin became a window (or lost its window): its record goes, and sync must not bring it back here. */
+  private forgetOpened(id: string): void {
     this.deps.store.delete(id)
+    this.onOpened?.(id)
   }
 
   // ---- Quitting ----
@@ -462,6 +516,9 @@ export class PinManager {
     for (const { pin } of this.live.values()) pin.destroy()
     this.live.clear()
   }
+
+  /** Called when a pin's record goes because it is a window now (sync must not add it back here). */
+  onOpened: ((id: string) => void) | null = null
 
   /** Called when a pin is deleted for good on this computer (sync tells the other computers). */
   onDeletedForever: ((id: string) => void) | null = null

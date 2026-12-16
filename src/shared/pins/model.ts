@@ -36,6 +36,8 @@ export interface PinRecord {
   /** The website's own icon as a small picture (a data address), or null. The pin shows it instead of the pin icon. */
   icon: string | null
   state: PinState
+  /** The extensions that are on for this pin (their store ids). This computer only: never synced. */
+  extensions: string[]
   archived: boolean
   archivedAt: number | null
   /** The pin (and the window it came from) is shown on every desktop. Shared by both. */
@@ -61,6 +63,9 @@ export const MAX_ICON_CHARS = 60_000
 export function cleanIcon(value: unknown): string | null {
   return typeof value === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= MAX_ICON_CHARS ? value : null
 }
+
+export const cleanExtensions = (value: unknown): string[] =>
+  Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string' && /^[a-p]{32}$/.test(v)))].slice(0, 20) : []
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isPoint = (v: unknown): v is Point => !!v && typeof v === 'object' && finite((v as Point).x) && finite((v as Point).y)
@@ -91,6 +96,7 @@ export function parsePin(raw: unknown): PinRecord | null {
     syncOff: r.syncOff === true,
     icon: cleanIcon(r.icon),
     state: r.state === 'resident' ? 'resident' : 'offloaded',
+    extensions: cleanExtensions(r.extensions),
     archived: r.archived === true,
     archivedAt: finite(r.archivedAt) ? r.archivedAt : null,
     following: r.following === true,
@@ -125,7 +131,7 @@ export function parsePinFile(raw: unknown): { pins: PinRecord[]; dropped: number
 }
 
 export function createPin(
-  input: { url: string; title: string; window: Rect; pin: Point; following: boolean; gradient: GradientSpec; icon?: string | null; anchor?: Point | null },
+  input: { url: string; title: string; window: Rect; pin: Point; following: boolean; gradient: GradientSpec; icon?: string | null; anchor?: Point | null; extensions?: string[] },
   id: string,
   now: number
 ): PinRecord {
@@ -137,6 +143,7 @@ export function createPin(
     syncOff: false,
     icon: cleanIcon(input.icon),
     state: 'resident',
+    extensions: cleanExtensions(input.extensions),
     archived: false,
     archivedAt: null,
     following: input.following,

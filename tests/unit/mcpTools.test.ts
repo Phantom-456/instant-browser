@@ -3,7 +3,7 @@ import { browserTools } from '../../src/main/mcp/tools'
 import type { PinRecord } from '../../src/shared/pins/model'
 
 const pin = (id: string, archived: boolean): PinRecord => ({
-  id, url: `https://${id}.example/`, title: id, label: null, syncOff: false, icon: 'data:image/png;base64,AAAA', state: 'resident', archived,
+  id, url: `https://${id}.example/`, title: id, label: null, syncOff: false, icon: 'data:image/png;base64,AAAA', state: 'resident', extensions: [], archived,
   archivedAt: null, following: false, gradient: {} as PinRecord['gradient'], window: { x: 0, y: 0, width: 1, height: 1 }, anchor: null,
   pin: { x: 0, y: 0 }, scroll: null, snapshotAt: 5, createdAt: 1000, lastUsedAt: 2000, restoredAt: null
 })

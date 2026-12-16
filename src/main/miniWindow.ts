@@ -1,7 +1,9 @@
+import { ExtensionPopup } from './extensions/popup'
+import type { ExtensionRuntime } from './extensions/runtime'
 import { randomUUID } from 'node:crypto'
 import { LocalFileGrant, localTarget } from './localFiles'
 import { isLocalInput } from '../shared/localInput'
-import { BaseWindow, WebContentsView, dialog, session, type Session, ipcMain, nativeImage, nativeTheme, screen, shell, systemPreferences, type Input, type WebContents } from 'electron'
+import { BaseWindow, WebContentsView, clipboard, dialog, session, type Session, ipcMain, nativeImage, nativeTheme, screen, shell, systemPreferences, type Input, type WebContents } from 'electron'
 import { PAGE_SWIPE, PAGE_SWIPE_CAN, PREVIEW_ACTION, PREVIEW_STATE, TOOLBAR_ACTION, TOOLBAR_STATE, type PreviewAction, type PreviewState, type ToolbarAction, type ToolbarState } from '../shared/ipc'
 import { httpFallback } from '../shared/httpsFirst'
 import { placeNear } from '../shared/placement'
@@ -73,6 +75,12 @@ export interface MiniWindowDeps {
   isBookmarked?: (url: string) => boolean
   /** A window was opened or closed (sync shares the list of open pages). */
   onWindowsChanged?: () => void
+  /** Chrome extensions: which are on for each window, and whether any was added at all. */
+  extensions?: {
+    runtime: ExtensionRuntime
+    installed: () => boolean
+    get: (id: string) => { name: string; iconData: string | null; popup: string | null } | undefined
+  }
 }
 
 /** What the pin manager needs to know about a window. */
@@ -101,6 +109,8 @@ export interface OpenFromPin {
   following: boolean
   preview: { dataUrl: string; takenAt: number } | null
   scroll: { x: number; y: number } | null
+  /** The extensions the pin has on. They are loaded before the page is. */
+  extensions?: string[]
   /** The live page has loaded. */
   onLoaded: () => void
   /** The user pressed Cancel after a failed load. The window is already closed. */
@@ -132,6 +142,8 @@ interface MiniWindow {
   error: string | null
   /** The address the window was opened with. It is shown until the page has an address of its own. */
   pendingUrl: string
+  /** The menu of an extension, shown in this window. */
+  popup?: ExtensionPopup
   /** Opened, but the page has not started to load yet. */
   starting: boolean
   /** Window size changes before this time are ours, not the user's. */
@@ -294,7 +306,8 @@ export class MiniWindowManager {
     else this.releaseSpare()
   }
 
-  private releaseSpare(): void {
+  /** The first extension was added: the ready window was made without what extensions need, so it goes. */
+  releaseSpare(): void {
     const spare = this.spare
     this.spare = null
     if (spare && !spare.win.isDestroyed()) spare.win.close()
@@ -316,6 +329,11 @@ export class MiniWindowManager {
       }, 1500)
     }
     return mini.id
+  }
+
+  /** The extensions this window has on. */
+  extensionsOf(mini: MiniHandle): string[] {
+    return this.deps.extensions?.runtime.of(mini.page.webContents) ?? []
   }
 
   /** Explicit user input is the only entry point that can ask for local access. */
@@ -370,7 +388,11 @@ export class MiniWindowManager {
       webPreferences: { preload: preloadPath('toolbar'), sandbox: true, contextIsolation: true, nodeIntegration: false }
     })
     const page = new WebContentsView({
-      webPreferences: { session: local?.session ?? getWebSession(), sandbox: true, contextIsolation: true, nodeIntegration: false }
+      webPreferences: {
+        session: local?.session ?? getWebSession(), sandbox: true, contextIsolation: true, nodeIntegration: false,
+        // Lets the small mark script of extensions run in frames too (still no Node.js in any page).
+        nodeIntegrationInSubFrames: !local && this.deps.extensions?.installed() === true
+      }
     })
     page.setBorderRadius(12) // the page sits in the glass frame with soft corners
     page.setBackgroundColor(pageBackground()) // no white flash in dark mode while the page loads
@@ -380,7 +402,9 @@ export class MiniWindowManager {
 
     // A page in full screen (a video): the page fills the whole window, without our toolbar and frame.
     let pageFullScreen = false
+    let popup: ExtensionPopup | null = null
     const layout = () => {
+      popup?.layout()
       const { width, height } = win.getContentBounds()
       toolbar.setBounds({ x: 0, y: 0, width, height: TOOLBAR_HEIGHT })
       if (pageFullScreen) {
@@ -401,6 +425,15 @@ export class MiniWindowManager {
       localGrant: local?.grant, win, toolbar, page, layout, id: ++nextMiniId, faviconUrl: null, collapsed: false, preview: null,
       pinned: settings.alwaysOnTop, following: false, error: null,
       pendingUrl: '', starting: false, ignoreResizeUntil: 0
+    }
+    if (!local && this.deps.extensions) {
+      popup = new ExtensionPopup({ win, page: page.webContents, toolbar: toolbar.webContents, top: TOOLBAR_HEIGHT, edge: FRAME }, {
+        session: getWebSession,
+        openUrl: (url) => this.open(url),
+        menuFor: (menu, tab) => this.deps.extensions?.runtime.menuFor(menu, tab),
+        changed: () => this.pushState(mini)
+      })
+      mini.popup = popup
     }
     const toolbarId = toolbar.webContents.id
     this.byToolbarId.set(toolbarId, mini)
@@ -582,7 +615,7 @@ export class MiniWindowManager {
   async collapseButtonCentre(mini: MiniHandle): Promise<{ x: number; y: number } | null> {
     try {
       const rect = (await mini.toolbar.webContents.executeJavaScript(
-        "(() => { const r = document.getElementById('collapse')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()"
+        "(() => { const r = document.getElementById('collapse')?.getBoundingClientRect(); return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()"
       )) as { x: number; y: number } | null
       if (!rect) return null
       const content = mini.win.getContentBounds()
@@ -601,6 +634,7 @@ export class MiniWindowManager {
     if (win.isDestroyed()) return
     const from = win.getBounds()
     const to = { x: Math.round(centre.x - size / 2), y: Math.round(centre.y - size / 2), width: size, height: size }
+    mini.popup?.close()
     mini.collapsed = true // it no longer counts as an open window
     mini.ignoreResizeUntil = Date.now() + collapseMs() + 1000
     win.setMinimumSize(1, 1)
@@ -712,8 +746,10 @@ export class MiniWindowManager {
    */
   openFromPin(opts: OpenFromPin): MiniHandle {
     this.lastActivity = Date.now()
-    const mini = this.spare ?? this.create(false)
-    this.spare = null
+    // With extensions the ready window is not used: its empty page could finish loading while they are still loading.
+    const on = opts.extensions ?? []
+    const mini = on.length ? this.create(false) : (this.spare ?? this.create(false))
+    if (mini === this.spare) this.spare = null
     mini.collapsed = true
     mini.following = opts.following
     mini.pinned = this.deps.settings.get().alwaysOnTop
@@ -750,6 +786,7 @@ export class MiniWindowManager {
     }
 
     const wc = mini.page.webContents
+    const extensionsReady = on.length ? this.deps.extensions?.runtime.set(wc, on) : undefined
     let slowTimer: ReturnType<typeof setTimeout> | null = null
     let finished = false
     const clear = () => {
@@ -769,7 +806,9 @@ export class MiniWindowManager {
       if (slowTimer) clearTimeout(slowTimer)
       slowTimer = setTimeout(() => { state.status = 'slow'; send(state) }, 8000)
       if (wc.isLoading()) wc.stop()
-      void wc.loadURL(opts.url).catch(() => {})
+      const load = () => { if (!wc.isDestroyed()) void wc.loadURL(opts.url).catch(() => {}) }
+      if (extensionsReady) void extensionsReady.then(load)
+      else load()
     }
     // A page that cannot load still ends with "finished loading" (Chromium shows its own error page). That is not success: a
     // failure always wins, so the pin is not deleted and Retry and Cancel show.
@@ -838,7 +877,7 @@ export class MiniWindowManager {
   }
 
   private pushState(mini: MiniWindow): void {
-    if (mini.win.isDestroyed()) return
+    if (mini.win.isDestroyed() || mini.toolbar.webContents.isDestroyed() || mini.page.webContents.isDestroyed()) return
     const wc = mini.page.webContents
     const state: ToolbarState = {
       url: mini.localGrant?.displayPath(currentUrl(mini)) ?? currentUrl(mini),
@@ -848,7 +887,12 @@ export class MiniWindowManager {
       following: mini.following,
       bookmarked: this.deps.isBookmarked?.(currentUrl(mini)) ?? false,
       loading: wc.isLoading() || mini.starting,
-      error: mini.error
+      error: mini.error,
+      extensions: this.extensionsOf(mini).flatMap((id) => {
+        const item = this.deps.extensions?.get(id)
+        return item ? [{ id, name: item.name, icon: item.iconData }] : []
+      }),
+      openExtension: mini.popup?.open ?? null
     }
     mini.win.setTitle(state.title || 'Talaria')
     mini.toolbar.webContents.send(TOOLBAR_STATE, state)
@@ -899,6 +943,11 @@ export class MiniWindowManager {
       case 'close':
         mini.win.close()
         break
+      case 'extension': {
+        const item = this.extensionsOf(mini).includes(action.id) ? this.deps.extensions?.get(action.id) : undefined
+        if (item?.popup) mini.popup?.toggle(action.id, item.popup)
+        break
+      }
     }
   }
 
@@ -910,6 +959,11 @@ export class MiniWindowManager {
     const run = (action: ToolbarAction) => {
       event.preventDefault()
       this.handleAction(mini, action)
+    }
+    if (input.shift && key === 'c') { // the same address the toolbar shows: a file's path, not the app's own file address
+      event.preventDefault()
+      clipboard.writeText(mini.localGrant?.displayPath(currentUrl(mini)) ?? currentUrl(mini))
+      return
     }
     if (input.shift && key === 'm') return run({ type: 'send' })
     if (input.shift && key === 'o') return run({ type: 'pick-browser' })
